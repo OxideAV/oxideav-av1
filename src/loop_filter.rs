@@ -659,8 +659,21 @@ impl LfLevelParams {
     #[inline]
     #[must_use]
     pub fn level(&self, segment: u8, ref_frame: u8, mode: u8, delta_lf: i8, i: usize) -> u8 {
-        let mode_type =
-            usize::from(mode >= NEARESTMV && mode != GLOBALMV && mode != GLOBAL_GLOBALMV);
+        self.level_of(segment, ref_frame, Self::mode_type(mode), delta_lf, i)
+    }
+
+    #[cfg(feature = "decoder")]
+    /// §7.14.4 `modeType` of a block's `YMode`.
+    #[inline]
+    #[must_use]
+    pub(crate) fn mode_type(mode: u8) -> usize {
+        usize::from(mode >= NEARESTMV && mode != GLOBALMV && mode != GLOBAL_GLOBALMV)
+    }
+
+    #[cfg(feature = "decoder")]
+    /// [`Self::level`] from the block's `modeType`.
+    #[inline]
+    fn level_of(&self, segment: u8, ref_frame: u8, mode_type: usize, delta_lf: i8, i: usize) -> u8 {
         let max = MAX_LOOP_FILTER as i32;
         let mut lvl_seg = clip3_i32(
             0,
@@ -688,6 +701,31 @@ impl LfLevelParams {
             lvl_seg = clip3_i32(0, max, lvl_seg);
         }
         lvl_seg as u8
+    }
+
+    #[cfg(feature = "decoder")]
+    /// [`Self::level`] of every block class at `delta_lf = 0`, indexed
+    /// `[ segment ][ ref_frame ][ modeType ][ i ]` (segment
+    /// [`LF_LEVEL_NO_SEGMENT`] = none): without a per-block loop-filter
+    /// delta the level of a block is one of these.
+    #[must_use]
+    pub(crate) fn level_classes(&self) -> Box<LfLevelClasses> {
+        let mut classes = Box::new([[[[0u8; 4]; 2]; TOTAL_REFS_PER_FRAME]; LF_LEVEL_SEGMENTS + 1]);
+        for (segment, by_ref) in classes.iter_mut().enumerate() {
+            let segment = if segment == LF_LEVEL_NO_SEGMENT {
+                u8::MAX
+            } else {
+                segment as u8
+            };
+            for (ref_frame, by_mode) in by_ref.iter_mut().enumerate() {
+                for (mode_type, levels) in by_mode.iter_mut().enumerate() {
+                    for (i, level) in levels.iter_mut().enumerate() {
+                        *level = self.level_of(segment, ref_frame as u8, mode_type, 0, i);
+                    }
+                }
+            }
+        }
+        classes
     }
 
     #[cfg(feature = "decoder")]
@@ -746,7 +784,23 @@ pub struct LfEdgeTable {
     pub(crate) tx: [Vec<u8>; 3],
     pub(crate) tx_cols: [usize; 3],
     pub(crate) strength: [[u8; 3]; MAX_LOOP_FILTER as usize + 1],
+    /// [`LfLevelParams::level_classes`] of the frame, built by the
+    /// first fill.
+    pub(crate) level_classes: Option<Box<LfLevelClasses>>,
 }
+
+/// See [`LfLevelParams::level_classes`].
+#[cfg(feature = "decoder")]
+pub(crate) type LfLevelClasses = [[[[u8; 4]; 2]; TOTAL_REFS_PER_FRAME]; LF_LEVEL_SEGMENTS + 1];
+
+/// The segment index of [`LfLevelClasses`] for a block without a
+/// segment id.
+#[cfg(feature = "decoder")]
+pub(crate) const LF_LEVEL_NO_SEGMENT: usize = LF_LEVEL_SEGMENTS;
+
+/// `MAX_SEGMENTS` (the segment count of [`LfLevelParams`]).
+#[cfg(feature = "decoder")]
+const LF_LEVEL_SEGMENTS: usize = 8;
 
 #[cfg(feature = "decoder")]
 impl LfEdgeTable {
@@ -782,6 +836,7 @@ impl LfEdgeTable {
             tx: Default::default(),
             tx_cols: [0; 3],
             strength: strength_table(loop_filter_sharpness),
+            level_classes: None,
         };
         for plane in 0..3usize {
             let (rows, cols) = t.tx_dims(plane);
@@ -1030,16 +1085,24 @@ pub fn loop_filter_rows_window_table<S: Sample>(
 /// Lanes of [`filter_edge4`]: the `MI_SIZE` lines of one edge.
 const LANES: usize = MI_SIZE;
 
+/// One tap of an edge across its [`LANES`] lines.
+#[cfg(feature = "decoder")]
+type Lanes = [i32; LANES];
+
 #[cfg(feature = "decoder")]
 /// §7.14.6.1 sample filtering of the four lines of one edge at once
 /// (`s[ q0 + k * along ]` the first sample past the edge on line `k`,
 /// `across` the step across it; every tap inside `s`). The lines are
 /// independent and share `filter_size` and the strength, so each tap
 /// is a 4-lane vector: the §7.14.6.2 masks, the §7.14.6.3 narrow filter
-/// and the §7.14.6.4 wide filters are evaluated for every lane and the
-/// lane's §7.14.6.1 choice selects its outputs (an unfiltered lane
-/// writes its samples back unchanged). The same values as
+/// and the §7.14.6.4 wide filters are evaluated lane-wise and the
+/// lane's §7.14.6.1 choice selects its outputs. The same values as
 /// [`sample_filtering`] line by line.
+///
+/// One kernel per tap count the edge reads — `p1 ..= q1` (size 4),
+/// `p2 ..= q2` (chroma size 8, the 6-tap filter), `p3 ..= q3` (luma
+/// size 8) and `p6 ..= q6` (luma size 16) — so every loop has a
+/// constant trip count.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 fn filter_edge4<S: Sample>(
@@ -1054,151 +1117,305 @@ fn filter_edge4<S: Sample>(
     thresh: u8,
     bit_depth: u8,
 ) {
-    type V = [i32; LANES];
-    let reach: usize = match filter_size {
-        16 => 7,
-        8 => 4,
-        _ => 2,
-    };
-    // tp[ 7 + i ] = p[ i ] for i in -reach..reach (p[ -1 ] = p0, p[ 0 ] = q0).
-    let mut tp: [V; 14] = [[0; LANES]; 14];
-    for (k, tap) in tp.iter_mut().enumerate().take(7 + reach).skip(7 - reach) {
-        for (l, v) in tap.iter_mut().enumerate() {
-            let line = q0 + l * along;
-            *v = s[line + k * across - 7 * across].widen();
+    let strength = EdgeStrength::new(limit, blimit, thresh, bit_depth);
+    match (filter_size, plane) {
+        (4, _) => edge_kernel::<S, 4>(s, q0, along, across, &strength),
+        (16, _) => edge_kernel::<S, 14>(s, q0, along, across, &strength),
+        (_, 0) => edge_kernel::<S, 8>(s, q0, along, across, &strength),
+        _ => edge_kernel::<S, 6>(s, q0, along, across, &strength),
+    }
+}
+
+/// The §7.14.6.2 thresholds of one edge at the stream's bit depth.
+#[cfg(feature = "decoder")]
+struct EdgeStrength {
+    /// `limit << ( BitDepth - 8 )`.
+    limit: i32,
+    /// `blimit << ( BitDepth - 8 )`.
+    blimit: i32,
+    /// `thresh << ( BitDepth - 8 )`.
+    thresh: i32,
+    /// `1 << ( BitDepth - 8 )` (the flatness threshold).
+    one: i32,
+    /// `0x80 << ( BitDepth - 8 )` (the §7.14.6.3 signed offset).
+    half: i32,
+    /// §7.14.6.3 `filter4_clamp` bounds.
+    lo: i32,
+    hi: i32,
+}
+
+#[cfg(feature = "decoder")]
+impl EdgeStrength {
+    #[inline(always)]
+    fn new(limit: u8, blimit: u8, thresh: u8, bit_depth: u8) -> Self {
+        let shift = bit_depth - 8;
+        Self {
+            limit: i32::from(limit) << shift,
+            blimit: i32::from(blimit) << shift,
+            thresh: i32::from(thresh) << shift,
+            one: 1 << shift,
+            half: 0x80 << shift,
+            lo: -(1i32 << (bit_depth - 1)),
+            hi: (1i32 << (bit_depth - 1)) - 1,
         }
     }
-    let at = |i: i32| tp[(i + 7) as usize];
-    let (p0, p1, p2, p3) = (at(-1), at(-2), at(-3), at(-4));
-    let (q0v, q1, q2, q3) = (at(0), at(1), at(2), at(3));
-    let bd_shift = bit_depth - 8;
-    let thresh_bd = i32::from(thresh) << bd_shift;
-    let limit_bd = i32::from(limit) << bd_shift;
-    let blimit_bd = i32::from(blimit) << bd_shift;
-    let one = 1i32 << bd_shift;
-    let filter_len: u32 = if filter_size == 4 {
-        4
-    } else if plane != 0 {
-        6
-    } else {
-        filter_size
-    };
-    // §7.14.6.2 masks per lane.
-    let mut hev = [false; LANES];
-    let mut fmask = [false; LANES];
-    let mut flat = [false; LANES];
-    let mut flat2 = [false; LANES];
+}
+
+/// `| a - b | > bound`, per lane.
+#[cfg(feature = "decoder")]
+// Lane loops are written on indices: every array in them has the
+// same constant length, which is what lets them run as vectors.
+#[allow(clippy::needless_range_loop)]
+#[inline(always)]
+fn exceeds(a: &Lanes, b: &Lanes, bound: i32) -> [bool; LANES] {
+    let mut r = [false; LANES];
     for l in 0..LANES {
-        hev[l] = (p1[l] - p0[l]).abs() > thresh_bd || (q1[l] - q0v[l]).abs() > thresh_bd;
-        let mut m = (p1[l] - p0[l]).abs() > limit_bd;
-        m |= (q1[l] - q0v[l]).abs() > limit_bd;
-        m |= (p0[l] - q0v[l]).abs() * 2 + (p1[l] - q1[l]).abs() / 2 > blimit_bd;
-        if filter_len >= 6 {
-            m |= (p2[l] - p1[l]).abs() > limit_bd;
-            m |= (q2[l] - q1[l]).abs() > limit_bd;
-        }
-        if filter_len >= 8 {
-            m |= (p3[l] - p2[l]).abs() > limit_bd;
-            m |= (q3[l] - q2[l]).abs() > limit_bd;
-        }
-        fmask[l] = !m;
-        if filter_size >= 8 {
-            let mut f = (p1[l] - p0[l]).abs() > one;
-            f |= (q1[l] - q0v[l]).abs() > one;
-            f |= (p2[l] - p0[l]).abs() > one;
-            f |= (q2[l] - q0v[l]).abs() > one;
-            if filter_len >= 8 {
-                f |= (p3[l] - p0[l]).abs() > one;
-                f |= (q3[l] - q0v[l]).abs() > one;
-            }
-            flat[l] = !f;
-        }
-        if filter_size >= 16 {
-            let (p4, p5, p6, q4, q5, q6) = (at(-5), at(-6), at(-7), at(4), at(5), at(6));
-            let mut f = (p6[l] - p0[l]).abs() > one;
-            f |= (q6[l] - q0v[l]).abs() > one;
-            f |= (p5[l] - p0[l]).abs() > one;
-            f |= (q5[l] - q0v[l]).abs() > one;
-            f |= (p4[l] - p0[l]).abs() > one;
-            f |= (q4[l] - q0v[l]).abs() > one;
-            flat2[l] = !f;
+        r[l] = (a[l] - b[l]).abs() > bound;
+    }
+    r
+}
+
+#[cfg(feature = "decoder")]
+// Lane loops are written on indices: every array in them has the
+// same constant length, which is what lets them run as vectors.
+#[allow(clippy::needless_range_loop)]
+#[inline(always)]
+fn or(a: [bool; LANES], b: [bool; LANES]) -> [bool; LANES] {
+    let mut r = [false; LANES];
+    for l in 0..LANES {
+        r[l] = a[l] | b[l];
+    }
+    r
+}
+
+/// §7.14.6.4 wide filter over the `T = 2 n + 2` taps `p[ -(n+1) ..= n ]`
+/// (`taps[ T / 2 + i ] = p[ i ]`): `F[ i ] = Round2( Σ_{j=-n..n}
+/// p[ Clip3( -(n+1), n, i + j ) ] + Σ_{j=-n2..n2} p[ i + j ], log2 )`
+/// for `i = -n ..= n - 1` — the unit-weight window slides, the centre
+/// taps (`tap( j ) = 2` for `|j| <= n2`) are added per output. Integer
+/// sums, so exactly the spec's. The outer two taps are returned as
+/// they came.
+#[cfg(feature = "decoder")]
+// Lane loops are written on indices: every array in them has the
+// same constant length, which is what lets them run as vectors.
+#[allow(clippy::needless_range_loop)]
+#[inline(always)]
+fn wide_taps<const T: usize>(taps: &[Lanes; T], n2: usize, log2: u32) -> [Lanes; T] {
+    let n = T / 2 - 1;
+    let mut out = *taps;
+    // Window of output `i = -n` (tap index 1): indices `1 - n ..= 1 + n`
+    // clipped to `0 ..= T - 1`.
+    let mut window = [0i32; LANES];
+    for j in 0..=2 * n {
+        let k = (1 + j).saturating_sub(n).min(T - 1);
+        for l in 0..LANES {
+            window[l] += taps[k][l];
         }
     }
-    if !fmask.iter().any(|&f| f) {
+    let round = 1i32 << (log2 - 1);
+    for c in 1..T - 1 {
+        if c > 1 {
+            let enter = (c + n).min(T - 1);
+            let leave = (c - 1).saturating_sub(n);
+            for l in 0..LANES {
+                window[l] += taps[enter][l] - taps[leave][l];
+            }
+        }
+        let mut acc = window;
+        for k in c - n2..=c + n2 {
+            for l in 0..LANES {
+                acc[l] += taps[k][l];
+            }
+        }
+        for l in 0..LANES {
+            out[c][l] = (acc[l] + round) >> log2;
+        }
+    }
+    out
+}
+
+/// [`filter_edge4`] for an edge that reads `T` taps per line
+/// (`taps[ T / 2 + i ] = p[ i ]`, `p[ -1 ] = p0`, `p[ 0 ] = q0`).
+#[cfg(feature = "decoder")]
+// Lane loops are written on indices: every array in them has the
+// same constant length, which is what lets them run as vectors.
+#[allow(clippy::needless_range_loop)]
+#[inline(always)]
+fn edge_kernel<S: Sample, const T: usize>(
+    s: &mut [S],
+    q0: usize,
+    along: usize,
+    across: usize,
+    st: &EdgeStrength,
+) {
+    let h = T / 2;
+    // Gather: a vertical edge (`across == 1`) reads one contiguous run
+    // per line, a horizontal one (`along == 1`) one per tap.
+    let mut taps = [[0i32; LANES]; T];
+    if across == 1 {
+        for l in 0..LANES {
+            let base = q0 + l * along - h;
+            let run = &s[base..base + T];
+            for k in 0..T {
+                taps[k][l] = run[k].widen();
+            }
+        }
+    } else if along == 1 {
+        for (k, tap) in taps.iter_mut().enumerate() {
+            let base = q0 + k * across - h * across;
+            let run = &s[base..base + LANES];
+            for l in 0..LANES {
+                tap[l] = run[l].widen();
+            }
+        }
+    } else {
+        for (k, tap) in taps.iter_mut().enumerate() {
+            for (l, v) in tap.iter_mut().enumerate() {
+                *v = s[q0 + l * along + k * across - h * across].widen();
+            }
+        }
+    }
+    let (p1, p0, q0v, q1) = (&taps[h - 2], &taps[h - 1], &taps[h], &taps[h + 1]);
+
+    // §7.14.6.2 masks per lane.
+    let hev = or(exceeds(p1, p0, st.thresh), exceeds(q1, q0v, st.thresh));
+    let mut blocked = or(exceeds(p1, p0, st.limit), exceeds(q1, q0v, st.limit));
+    for l in 0..LANES {
+        blocked[l] |= (p0[l] - q0v[l]).abs() * 2 + (p1[l] - q1[l]).abs() / 2 > st.blimit;
+    }
+    if T >= 6 {
+        let (p2, q2) = (&taps[h - 3], &taps[h + 2]);
+        blocked = or(blocked, exceeds(p2, p1, st.limit));
+        blocked = or(blocked, exceeds(q2, q1, st.limit));
+    }
+    if T >= 8 {
+        let (p2, p3, q2, q3) = (&taps[h - 3], &taps[h - 4], &taps[h + 2], &taps[h + 3]);
+        blocked = or(blocked, exceeds(p3, p2, st.limit));
+        blocked = or(blocked, exceeds(q3, q2, st.limit));
+    }
+    if blocked.iter().all(|&b| b) {
         return;
     }
-    // Output taps, starting from the input (an unselected arm leaves a
-    // sample as it was).
-    let mut out = tp;
-    // §7.14.6.3 narrow filter.
-    let half = 0x80i32 << bd_shift;
-    let lo = -(1i32 << (bit_depth - 1));
-    let hi = (1i32 << (bit_depth - 1)) - 1;
-    let c4 = |v: i32| v.clamp(lo, hi);
-    let narrow_lane = |l: usize| filter_size == 4 || !flat[l];
+    // `flat` / `flat2` hold where the lane is NOT flat.
+    let mut rough = [true; LANES];
+    if T >= 6 {
+        let (p2, q2) = (&taps[h - 3], &taps[h + 2]);
+        rough = or(exceeds(p1, p0, st.one), exceeds(q1, q0v, st.one));
+        rough = or(rough, exceeds(p2, p0, st.one));
+        rough = or(rough, exceeds(q2, q0v, st.one));
+    }
+    if T >= 8 {
+        let (p3, q3) = (&taps[h - 4], &taps[h + 3]);
+        rough = or(rough, exceeds(p3, p0, st.one));
+        rough = or(rough, exceeds(q3, q0v, st.one));
+    }
+    let mut rough2 = [true; LANES];
+    if T >= 14 {
+        rough2 = or(
+            exceeds(&taps[h - 7], p0, st.one),
+            exceeds(&taps[h + 6], q0v, st.one),
+        );
+        rough2 = or(rough2, exceeds(&taps[h - 6], p0, st.one));
+        rough2 = or(rough2, exceeds(&taps[h + 5], q0v, st.one));
+        rough2 = or(rough2, exceeds(&taps[h - 5], p0, st.one));
+        rough2 = or(rough2, exceeds(&taps[h + 4], q0v, st.one));
+    }
+    // The lane's §7.14.6.1 choice.
+    let mut use_narrow = [false; LANES];
+    let mut use_wide3 = [false; LANES];
+    let mut use_wide4 = [false; LANES];
     for l in 0..LANES {
-        if !(fmask[l] && narrow_lane(l)) {
-            continue;
-        }
-        let (ps1, ps0, qs0, qs1) = (p1[l] - half, p0[l] - half, q0v[l] - half, q1[l] - half);
-        let mut filter = if hev[l] { c4(ps1 - qs1) } else { 0 };
-        filter = c4(filter + 3 * (qs0 - ps0));
-        let filter1 = c4(filter + 4) >> 3;
-        let filter2 = c4(filter + 3) >> 3;
-        out[7][l] = c4(qs0 - filter1) + half;
-        out[6][l] = c4(ps0 + filter2) + half;
-        if !hev[l] {
-            let f = (filter1 + 1) >> 1;
-            out[8][l] = c4(qs1 - f) + half;
-            out[5][l] = c4(ps1 + f) + half;
-        }
+        let on = !blocked[l];
+        use_narrow[l] = on && rough[l];
+        use_wide3[l] = on && !rough[l] && rough2[l];
+        use_wide4[l] = on && !rough[l] && !rough2[l];
     }
-    // §7.14.6.4 wide filters: `F[ i ] = Round2( Σ_{j=-n..n} tap( j ) ·
-    // p[ Clip3( -(n+1), n, i + j ) ], log2Size )`, `tap( j ) = 2` for
-    // `|j| <= n2`, else 1 — as a sliding unit-weight window plus the
-    // doubled centre taps (integer sums, so exactly the spec's).
-    let mut wide = |log2_size: u32, select: &dyn Fn(usize) -> bool| {
-        let n: i32 = if log2_size == 4 {
-            6
-        } else if plane == 0 {
-            3
-        } else {
-            2
-        };
-        let n2: i32 = if log2_size == 3 && plane == 0 { 0 } else { 1 };
+
+    let mut out = taps;
+    // §7.14.6.3 narrow filter.
+    if use_narrow.iter().any(|&u| u) {
+        let c4 = |v: i32| v.clamp(st.lo, st.hi);
         for l in 0..LANES {
-            if !(fmask[l] && select(l)) {
-                continue;
+            let (ps1, ps0) = (p1[l] - st.half, p0[l] - st.half);
+            let (qs0, qs1) = (q0v[l] - st.half, q1[l] - st.half);
+            let mut filter = if hev[l] { c4(ps1 - qs1) } else { 0 };
+            filter = c4(filter + 3 * (qs0 - ps0));
+            let filter1 = c4(filter + 4) >> 3;
+            let filter2 = c4(filter + 3) >> 3;
+            let f = (filter1 + 1) >> 1;
+            let outer = use_narrow[l] && !hev[l];
+            if use_narrow[l] {
+                out[h][l] = c4(qs0 - filter1) + st.half;
+                out[h - 1][l] = c4(ps0 + filter2) + st.half;
             }
-            let tap_at = |k: i32| tp[(k.clamp(-(n + 1), n) + 7) as usize][l];
-            let mut window: i32 = 0;
-            for j in -n..=n {
-                window += tap_at(-n + j);
-            }
-            for i in -n..n {
-                if i > -n {
-                    window += tap_at(i + n) - tap_at(i - 1 - n);
-                }
-                let mut acc = window;
-                for j in -n2..=n2 {
-                    acc += tap_at(i + j);
-                }
-                out[(i + 7) as usize][l] = (acc + (1 << (log2_size - 1))) >> log2_size;
+            if outer {
+                out[h + 1][l] = c4(qs1 - f) + st.half;
+                out[h - 2][l] = c4(ps1 + f) + st.half;
             }
         }
-    };
-    if filter_size >= 8 {
-        wide(3, &|l| flat[l] && (filter_size == 8 || !flat2[l]));
     }
-    if filter_size >= 16 {
-        wide(4, &|l| flat[l] && flat2[l]);
+    // §7.14.6.4 wide filters.
+    if T >= 6 && use_wide3.iter().any(|&u| u) {
+        if T == 6 {
+            // Chroma: 5-tap window, three doubled centre taps.
+            let w = wide_taps::<T>(&taps, 1, 3);
+            for k in 1..T - 1 {
+                for l in 0..LANES {
+                    if use_wide3[l] {
+                        out[k][l] = w[k][l];
+                    }
+                }
+            }
+        } else {
+            // Luma: 7-tap window over `p3 ..= q3`, one doubled centre tap.
+            let mut mid = [[0i32; LANES]; 8];
+            mid.copy_from_slice(&taps[h - 4..h + 4]);
+            let w = wide_taps::<8>(&mid, 0, 3);
+            for k in 1..7 {
+                for l in 0..LANES {
+                    if use_wide3[l] {
+                        out[h - 4 + k][l] = w[k][l];
+                    }
+                }
+            }
+        }
     }
-    // Write back the samples any arm can change: p6 ..= q5 at most.
-    let first = 7 - reach;
-    let last = (7 + reach).min(13);
-    for (l, line_q0) in (0..LANES).map(|l| (l, q0 + l * along)) {
+    if T >= 14 && use_wide4.iter().any(|&u| u) {
+        let w = wide_taps::<T>(&taps, 1, 4);
+        for k in 1..T - 1 {
+            for l in 0..LANES {
+                if use_wide4[l] {
+                    out[k][l] = w[k][l];
+                }
+            }
+        }
+    }
+
+    // Write back the taps an arm can change (all but the outer two,
+    // which no filter writes — at size 4 the narrow filter reaches
+    // every tap read).
+    let (first, last) = if T == 4 { (0, T) } else { (1, T - 1) };
+    if across == 1 {
+        for l in 0..LANES {
+            let base = q0 + l * along - h;
+            let run = &mut s[base + first..base + last];
+            for (k, v) in run.iter_mut().enumerate() {
+                *v = S::narrow(out[first + k][l]);
+            }
+        }
+    } else if along == 1 {
         for (k, tap) in out.iter().enumerate().take(last).skip(first) {
-            s[line_q0 + k * across - 7 * across] = S::narrow(tap[l]);
+            let base = q0 + k * across - h * across;
+            let run = &mut s[base..base + LANES];
+            for l in 0..LANES {
+                run[l] = S::narrow(tap[l]);
+            }
+        }
+    } else {
+        for (k, tap) in out.iter().enumerate().take(last).skip(first) {
+            for (l, &v) in tap.iter().enumerate() {
+                s[q0 + l * along + k * across - h * across] = S::narrow(v);
+            }
         }
     }
 }
@@ -2278,6 +2495,116 @@ mod tests {
             }
             assert_eq!(got, want, "case {case}");
             assert_ne!(want, base, "case {case} filtered nothing");
+        }
+    }
+
+    /// The four-line edge kernels against §7.14.6.1 line by line
+    /// ([`sample_filtering`]): every filter size on luma and chroma,
+    /// both edge orientations, 8 / 10 / 12 bits on `u8` / `u16` /
+    /// `i32` planes, over content from flat (the wide filters) through
+    /// gentle texture and steps to noise (the narrow filter and the
+    /// blocked edge), with a different line in every lane.
+    #[test]
+    fn edge_kernels_match_sample_filtering_line_by_line() {
+        fn run<S: Sample + PartialEq + std::fmt::Debug>(bit_depth: u8, state: &mut u64) -> usize {
+            let (rows, cols) = (20u32, 20u32);
+            let max = (1i32 << bit_depth) - 1;
+            let scale = 1i32 << (bit_depth - 8);
+            let mut filtered = 0usize;
+            for trial in 0..600u32 {
+                let amplitude = [0, 1, 2, 4, 12, 255][(trial % 6) as usize] * scale;
+                let base = (lcg(state) as i32 % (max + 1)).clamp(0, max);
+                let step = if trial % 5 == 0 {
+                    (lcg(state) as i32 % 40) * scale
+                } else {
+                    0
+                };
+                let mut a: Vec<S> = (0..rows * cols)
+                    .map(|k| {
+                        let (y, x) = (k / cols, k % cols);
+                        let noise = if amplitude == 0 {
+                            0
+                        } else {
+                            lcg(state) as i32 % (2 * amplitude + 1) - amplitude
+                        };
+                        // A step across each orientation's edge at 10.
+                        let side = i32::from(x >= 10) + i32::from(y >= 10);
+                        S::narrow((base + noise + side * step).clamp(0, max))
+                    })
+                    .collect();
+                let mut b = a.clone();
+                let limit = 1 + (lcg(state) % 63) as u8;
+                let blimit = 2 * (4 + (lcg(state) % 60) as u8) + limit;
+                let thresh = (lcg(state) % 4) as u8;
+                let (filter_size, plane) =
+                    [(4u32, 0u8), (4, 1), (8, 0), (8, 1), (16, 0)][(trial % 5) as usize];
+                let vertical_edge = (trial / 5) % 2 == 0;
+                let (dx, dy) = if vertical_edge { (1, 0) } else { (0, 1) };
+                // The edge at (10, 8 .. 12) or (8 .. 12, 10).
+                let (along, across) = if vertical_edge {
+                    (cols as usize, 1)
+                } else {
+                    (1, cols as usize)
+                };
+                let q0 = if vertical_edge {
+                    8 * cols as usize + 10
+                } else {
+                    10 * cols as usize + 8
+                };
+                filter_edge4(
+                    &mut a,
+                    q0,
+                    along,
+                    across,
+                    filter_size,
+                    plane,
+                    limit,
+                    blimit,
+                    thresh,
+                    bit_depth,
+                );
+                let before = b.clone();
+                let mut window = PlaneBuffer {
+                    rows,
+                    cols,
+                    samples: &mut b,
+                };
+                for k in 0..4 {
+                    let (x, y) = if vertical_edge {
+                        (10, 8 + k)
+                    } else {
+                        (8 + k, 10)
+                    };
+                    sample_filtering(
+                        &mut window,
+                        x,
+                        y,
+                        plane,
+                        limit,
+                        blimit,
+                        thresh,
+                        dx,
+                        dy,
+                        filter_size,
+                        bit_depth,
+                    );
+                }
+                assert_eq!(
+                    a, b,
+                    "bd {bit_depth} trial {trial} size {filter_size} plane {plane} \
+                     vertical {vertical_edge} limit {limit} blimit {blimit} thresh {thresh}"
+                );
+                filtered += usize::from(b != before);
+            }
+            filtered
+        }
+        let mut state = 0x5DEE_CE66_D1CE_F00Du64;
+        // Most trials must actually filter (the comparison is not of
+        // two untouched planes).
+        assert!(run::<u8>(8, &mut state) > 300);
+        for bit_depth in [8u8, 10, 12] {
+            assert!(run::<u16>(bit_depth, &mut state) > 300);
+            assert!(run::<i32>(bit_depth, &mut state) > 300);
         }
     }
 }

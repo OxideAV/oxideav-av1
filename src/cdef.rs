@@ -874,30 +874,53 @@ pub(crate) fn cdef_filter_block_src<S: Sample>(
     // the picture-edge blocks). 32 % of a 12 MP still decode was the
     // general path.
     if y0 >= 2 && x0 >= 2 && y0 + h + 2 <= plane_h && x0 + w + 2 <= plane_w {
+        // A zero-strength tap adds nothing to the sum (`constrain` is
+        // 0 at threshold 0), so only the taps of a nonzero strength are
+        // listed: four primary and / or eight secondary.
         let mut taps = [CdefTap::default(); 12];
         let mut n = 0;
+        let mut total_weight = 0;
         for k in 0..2usize {
             for sign in [-1i32, 1i32] {
-                let (dy, dx) = (CDEF_DIRECTIONS[dir_p][k][0], CDEF_DIRECTIONS[dir_p][k][1]);
-                taps[n] = CdefTap {
-                    offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
-                    weight: pri_taps[k],
-                    strength: pri_str,
-                    adj: pri_adj.min(31),
-                };
-                n += 1;
-                for d2 in [dir_s0, dir_s1] {
-                    let (dy, dx) = (CDEF_DIRECTIONS[d2][k][0], CDEF_DIRECTIONS[d2][k][1]);
+                if pri_str != 0 {
+                    let (dy, dx) = (CDEF_DIRECTIONS[dir_p][k][0], CDEF_DIRECTIONS[dir_p][k][1]);
                     taps[n] = CdefTap {
                         offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
-                        weight: sec_taps[k],
-                        strength: sec_str,
-                        adj: sec_adj.min(31),
+                        weight: pri_taps[k],
+                        strength: pri_str,
+                        adj: pri_adj.min(31),
                     };
+                    total_weight += pri_taps[k];
                     n += 1;
+                }
+                if sec_str != 0 {
+                    for d2 in [dir_s0, dir_s1] {
+                        let (dy, dx) = (CDEF_DIRECTIONS[d2][k][0], CDEF_DIRECTIONS[d2][k][1]);
+                        taps[n] = CdefTap {
+                            offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
+                            weight: sec_taps[k],
+                            strength: sec_str,
+                            adj: sec_adj.min(31),
+                        };
+                        total_weight += sec_taps[k];
+                        n += 1;
+                    }
                 }
             }
         }
+        // The final `Clip3( min, max, x + delta )` over the twelve
+        // neighbours can only bind when the listed weights total more
+        // than 16. Each `constrain` term is bounded by its own
+        // difference, so with `D` the largest positive difference of a
+        // listed tap and total weight `T`: `sum <= T * D`, and `delta =
+        // ( 8 + sum ) >> 4 <= D` whenever `( T - 16 ) * D < 8` — always
+        // for `T <= 16` (`D = 0` gives `delta <= 0`); likewise `delta
+        // >= -N` for the largest negative difference `N` (`( 7 - T * N
+        // ) >> 4 >= -N` iff `7 + ( 16 - T ) * N >= 0`). `x + delta`
+        // then lies between two listed neighbours (or is `x`), inside
+        // the envelope of all twelve, and the clip is the identity:
+        // one strength alone (weights total 12) needs no envelope.
+        let envelope = total_weight > 16;
         let geom = (
             y0 as usize - src.row0,
             x0 as usize,
@@ -908,9 +931,9 @@ pub(crate) fn cdef_filter_block_src<S: Sample>(
         let drow0 = (y0 as usize - dst_row0) * dst_cols;
         let dst_rows = &mut dst.samples[drow0..];
         if w == 8 {
-            cdef_filter_rows::<8, S>(src.samples, dst_rows, geom, &taps);
+            cdef_filter_rows::<8, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
         } else {
-            cdef_filter_rows::<4, S>(src.samples, dst_rows, geom, &taps);
+            cdef_filter_rows::<4, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
         }
         return;
     }
@@ -988,15 +1011,18 @@ struct CdefTap {
 /// `offset`, and the twelve `constrain` terms, the min / max
 /// envelope and the final `Clip3` run branch-free across the row.
 /// `constrain` with a zero threshold is `Min( Abs( diff ), Max( 0 -
-/// shifted, 0 ) ) = 0`, so a zero-strength tap needs no special
-/// arm — it still widens the envelope, as the spec's `CdefAvailable`
-/// path does. Integer sums in any order are the spec's sums.
+/// shifted, 0 ) ) = 0`. Integer sums in any order are the spec's sums.
+///
+/// `taps` lists the taps of nonzero strength; `envelope` says whether
+/// the final clip can bind (see the caller) — when it cannot, the
+/// min / max over the neighbours is not computed.
 #[inline(always)]
 fn cdef_filter_rows<const W: usize, S: Sample>(
     src: &[S],
     dst: &mut [S],
     (y0, x0, h, src_cols, dst_cols): (usize, usize, usize, usize, usize),
-    taps: &[CdefTap; 12],
+    taps: &[CdefTap],
+    envelope: bool,
 ) {
     // r487 — 16-bit lanes. Every quantity of the §7.15.3 sample
     // process fits: samples are below `1 << BitDepth` (at most 4095),
@@ -1010,35 +1036,60 @@ fn cdef_filter_rows<const W: usize, S: Sample>(
         let run: &[S; W] = run.try_into().expect("W-wide run");
         core::array::from_fn(|j| run[j].widen() as i16)
     }
+    /// One tap's weighted `constrain` term per lane.
+    #[inline(always)]
+    fn term<const W: usize>(tap: &CdefTap, tap_row: &[i16; W], centre: &[i16; W]) -> [i16; W] {
+        let (weight, strength) = (tap.weight as i16, tap.strength as i16);
+        // A shift of 15 already clears every 12-bit magnitude.
+        let adj = tap.adj.min(15);
+        core::array::from_fn(|j| {
+            let diff = tap_row[j].wrapping_sub(centre[j]);
+            let abs_diff = diff.wrapping_abs();
+            let v = abs_diff.min(strength.wrapping_sub(abs_diff >> adj).max(0));
+            let sgn = diff >> 15;
+            weight.wrapping_mul((v ^ sgn).wrapping_sub(sgn))
+        })
+    }
     for i in 0..h {
         let row0 = (y0 + i) * src_cols + x0;
         let centre: [i16; W] = narrow(&src[row0..row0 + W]);
         let drow = i * dst_cols + x0;
         let mut sum = [0i16; W];
-        let mut max_v = centre;
-        let mut min_v = centre;
-        for tap in taps {
-            let start = (row0 as isize + tap.offset) as usize;
-            let tap_row: [i16; W] = narrow(&src[start..start + W]);
-            let (weight, strength) = (tap.weight as i16, tap.strength as i16);
-            // A shift of 15 already clears every 12-bit magnitude.
-            let adj = tap.adj.min(15);
-            for j in 0..W {
-                let p_val = tap_row[j];
-                let diff = p_val.wrapping_sub(centre[j]);
-                let abs_diff = diff.wrapping_abs();
-                let v = abs_diff.min(strength.wrapping_sub(abs_diff >> adj).max(0));
-                let sgn = diff >> 15;
-                sum[j] = sum[j].wrapping_add(weight.wrapping_mul((v ^ sgn).wrapping_sub(sgn)));
-                max_v[j] = max_v[j].max(p_val);
-                min_v[j] = min_v[j].min(p_val);
+        let out_row: &mut [S; W];
+        if envelope {
+            let mut max_v = centre;
+            let mut min_v = centre;
+            for tap in taps {
+                let start = (row0 as isize + tap.offset) as usize;
+                let tap_row: [i16; W] = narrow(&src[start..start + W]);
+                let t = term(tap, &tap_row, &centre);
+                for j in 0..W {
+                    sum[j] = sum[j].wrapping_add(t[j]);
+                    max_v[j] = max_v[j].max(tap_row[j]);
+                    min_v[j] = min_v[j].min(tap_row[j]);
+                }
             }
-        }
-        let out_row: &mut [S; W] = (&mut dst[drow..drow + W]).try_into().expect("W-wide run");
-        for j in 0..W {
-            let s = sum[j];
-            let delta = (8 + s + (s >> 15)) >> 4;
-            out_row[j] = S::narrow(i32::from((centre[j] + delta).max(min_v[j]).min(max_v[j])));
+            out_row = (&mut dst[drow..drow + W]).try_into().expect("W-wide run");
+            for j in 0..W {
+                let s = sum[j];
+                let delta = (8 + s + (s >> 15)) >> 4;
+                out_row[j] = S::narrow(i32::from((centre[j] + delta).max(min_v[j]).min(max_v[j])));
+            }
+        } else {
+            for tap in taps {
+                let start = (row0 as isize + tap.offset) as usize;
+                let tap_row: [i16; W] = narrow(&src[start..start + W]);
+                let t = term(tap, &tap_row, &centre);
+                for j in 0..W {
+                    sum[j] = sum[j].wrapping_add(t[j]);
+                }
+            }
+            out_row = (&mut dst[drow..drow + W]).try_into().expect("W-wide run");
+            for j in 0..W {
+                let s = sum[j];
+                let delta = (8 + s + (s >> 15)) >> 4;
+                out_row[j] = S::narrow(i32::from(centre[j] + delta));
+            }
         }
     }
 }

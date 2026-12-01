@@ -22188,6 +22188,10 @@ impl PartitionWalker {
         let r1 = r1.min(self.mi_rows);
         let mi_cols = self.mi_cols as usize;
         let slots: [usize; 4] = core::array::from_fn(|i| lp.delta_lf_slot(i));
+        // Without a per-block delta (`delta_lf_present = 0`, or a block
+        // whose deltas are zero) the four levels are those of the
+        // block's (segment, reference, modeType) class.
+        let classes = t.level_classes.take().unwrap_or_else(|| lp.level_classes());
         for idx in (r0 as usize) * mi_cols..(r1 as usize) * mi_cols {
             t.mi_size[idx] = self.mi_sizes[idx] as u8;
             let ref0 = self.ref_frames[idx * 2];
@@ -22199,12 +22203,21 @@ impl PartitionWalker {
             let r = ref0.max(0) as u8;
             let dl = self
                 .delta_lfs
-                .get(idx * FRAME_LF_COUNT..idx * FRAME_LF_COUNT + FRAME_LF_COUNT);
-            t.lvl[idx] = core::array::from_fn(|i| {
-                let d = dl.map_or(0, |d| d[slots[i]]);
-                lp.level(seg, r, mode, d, i)
-            });
+                .get(idx * FRAME_LF_COUNT..idx * FRAME_LF_COUNT + FRAME_LF_COUNT)
+                .filter(|d| d.iter().any(|&v| v != 0));
+            t.lvl[idx] = match dl {
+                None if usize::from(r) < classes[0].len() => {
+                    let segment = usize::from(seg).min(crate::loop_filter::LF_LEVEL_NO_SEGMENT);
+                    classes[segment][usize::from(r)]
+                        [crate::loop_filter::LfLevelParams::mode_type(mode)]
+                }
+                _ => core::array::from_fn(|i| {
+                    let d = dl.map_or(0, |d| d[slots[i]]);
+                    lp.level(seg, r, mode, d, i)
+                }),
+            };
         }
+        t.level_classes = Some(classes);
         let (sx, sy) = (t.subsampling_x, t.subsampling_y);
         for plane in 0..3usize {
             let (rows, cols) = t.tx_dims(plane);
