@@ -4,6 +4,9 @@
 //! allocator — this binary holds exactly one test, so nothing else
 //! allocates during the measurement): the pre-r475 driver held three
 //! frame-sized `i32` copies plus a second copy of the output.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::encoder::still::{StillOptions, encode_still_yuv};
 use oxideav_av1::encoder::yuv_frame::{ChromaFormat, YuvFrame};

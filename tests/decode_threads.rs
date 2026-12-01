@@ -10,6 +10,9 @@
 //! 2. (`tests/decode_alloc_budget.rs`) the serial decode's
 //!    live-allocation high-water mark and allocation count stay within
 //!    a per-sample budget.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::decoder::SpecDecodeSession;
 use oxideav_av1::encoder::still::{StillOptions, encode_still_yuv};

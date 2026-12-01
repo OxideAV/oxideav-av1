@@ -9,13 +9,17 @@
 //! encoder's reconstruction, the `av1C` extradata must describe the
 //! sequence header the stream carries, and an inter stream must be
 //! smaller than the all-intra coding of the same frames.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::codec_config::Av1CodecConfig;
 use oxideav_av1::encoder::{
     ChromaFormat, GopEffort, GopOptions, YuvFrame, encode_gop_yuv_with_options,
 };
 use oxideav_av1::obu::{ObuIter, ObuType};
-use oxideav_av1::registry::{make_decoder, make_encoder};
+use oxideav_av1::registry::make_decoder;
+use oxideav_av1::registry::make_encoder;
 use oxideav_av1::sequence_header::parse_sequence_header;
 use oxideav_core::{
     CodecId, CodecParameters, Encoder, ExecutionContext, Frame, Packet, PixelFormat, VideoFrame,

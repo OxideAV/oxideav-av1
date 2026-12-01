@@ -19,6 +19,8 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.3.1, §5.3.3, §5.5.1, §5.9.2,
 //! §5.9.5, §5.9.7, §6.7.5, §7.5.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{Yuv420Frame, encode_spatial_layered_gop_yuv420_with_q};

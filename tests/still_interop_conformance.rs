@@ -15,10 +15,13 @@
 //! (`testsrc2` / `mandelbrot` / gradients) — no third-party media.
 //! The IVF bytes are embedded as hex so the test runs in per-crate CI
 //! without the docs checkout.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::codec_config::Av1CodecConfig;
 use oxideav_av1::decoder::decode_av1_spec;
-use oxideav_av1::registry::{CODEC_ID_STR, make_decoder};
+use oxideav_av1::registry::CODEC_ID_STR;
+use oxideav_av1::registry::make_decoder;
 use oxideav_core::{CodecId, CodecParameters, Frame as CoreFrame, Packet, TimeBase};
 
 fn unhex(s: &str) -> Vec<u8> {
@@ -121,7 +124,7 @@ fn check_still(name: &str, ivf_hex: &str, digest: &str, av1c_hex: Option<&str>) 
         "{name}: decoded pixels differ from the independent decoder (SHA-256 over {} bytes)",
         got.len()
     );
-    let payload = oxideav_av1::encoder::IvfReader::new(&ivf)
+    let payload = oxideav_av1::ivf::IvfReader::new(&ivf)
         .expect("ivf")
         .read_all()
         .expect("records")

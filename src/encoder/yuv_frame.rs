@@ -725,6 +725,7 @@ pub fn sb_grid_origins(mi_rows: u32, mi_cols: u32) -> Vec<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::sequence_header::parse_sequence_header;
 
     #[test]
@@ -749,6 +750,7 @@ mod tests {
         assert!(elect_seq_profile(16, ChromaFormat::Yuv444).is_err());
     }
 
+    #[cfg(feature = "decoder")]
     /// Every admissible pairing's synthesized sequence header must
     /// round-trip through the §5.5 parser with the exact depth /
     /// subsampling / plane-count fields.

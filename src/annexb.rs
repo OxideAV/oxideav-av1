@@ -35,6 +35,7 @@
 use crate::Error;
 use crate::obu::{ObuType, parse_leb128, parse_obu};
 
+#[cfg(feature = "decoder")]
 /// Encode one `leb128()` value per §4.10.5 (minimal length).
 fn write_leb128(out: &mut Vec<u8>, mut value: u64) {
     loop {
@@ -50,6 +51,7 @@ fn write_leb128(out: &mut Vec<u8>, mut value: u64) {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// Split one Annex B length-delimited bitstream into its temporal
 /// units, each converted to the equivalent §5.2 low-overhead byte
 /// run (every OBU carrying `obu_has_size_field = 1`).
@@ -117,6 +119,7 @@ pub fn split_temporal_units(bytes: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
     Ok(out)
 }
 
+#[cfg(feature = "decoder")]
 /// Convert one Annex-B-framed OBU (`obu_bytes` = exactly
 /// `obu_length` bytes: header, optional extension byte, optional
 /// size field, payload) into its §5.2 low-overhead form, enforcing
@@ -166,6 +169,7 @@ fn append_low_overhead_obu(
     Ok(())
 }
 
+#[cfg(feature = "decoder")]
 /// Wrap this crate's low-overhead §7.5 temporal units into one
 /// Annex B length-delimited bitstream.
 ///
@@ -234,6 +238,7 @@ pub fn build_from_temporal_units(temporal_units: &[Vec<u8>]) -> Result<Vec<u8>, 
 mod tests {
     use super::*;
 
+    #[cfg(feature = "decoder")]
     /// Minimal hand-built round trip: TD + one sized OBU_FRAME-ish
     /// blob survives build → split byte-exact.
     #[test]
@@ -247,6 +252,7 @@ mod tests {
         assert_eq!(back, vec![tu]);
     }
 
+    #[cfg(feature = "decoder")]
     /// An OBU without its own size field gains one on conversion.
     #[test]
     fn sizeless_obu_gains_a_size_field() {
@@ -262,6 +268,7 @@ mod tests {
         assert_eq!(back, vec![vec![0x12, 0x00, 0x32, 0x03, 7, 8, 9]]);
     }
 
+    #[cfg(feature = "decoder")]
     /// Annex B.3: a first OBU that is not a TD is invalid, and a TD
     /// anywhere else is invalid.
     #[test]
@@ -281,6 +288,7 @@ mod tests {
         assert_eq!(split_temporal_units(&annexb), Err(Error::AnnexBInvalid));
     }
 
+    #[cfg(feature = "decoder")]
     /// Annex B.3: inconsistent `obu_size` vs `obu_length` is invalid.
     #[test]
     fn size_length_inconsistency_is_invalid() {
@@ -294,6 +302,7 @@ mod tests {
         assert_eq!(split_temporal_units(&annexb), Err(Error::AnnexBInvalid));
     }
 
+    #[cfg(feature = "decoder")]
     /// Truncations surface typed errors.
     #[test]
     fn truncations_error_cleanly() {

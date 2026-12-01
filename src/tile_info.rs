@@ -107,6 +107,7 @@ pub struct TileInfo {
 }
 
 impl TileInfo {
+    #[cfg(feature = "encoder")]
     /// Convenience for the degenerate `tile_cols == 1 && tile_rows == 1`
     /// case — every fixture in `docs/video/av1/fixtures/` except
     /// `tile-cols-2-rows-1` lands here.
@@ -114,6 +115,7 @@ impl TileInfo {
         self.tile_cols == 1 && self.tile_rows == 1
     }
 
+    #[cfg(feature = "encoder")]
     /// r431 — encoder-side §5.9.15 **uniform-spacing** layout builder:
     /// the exact `TileInfo` the parser's uniform path derives for the
     /// requested `(TileColsLog2, TileRowsLog2)` pair on a `mi_cols ×
@@ -169,6 +171,7 @@ impl TileInfo {
         ))
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.9.15 uniform tile layout for a `(TileColsLog2, TileRowsLog2)`
     /// pair inside the legal window (see the doc block above);
     /// `tile_size_bytes` is seeded to `1` and patched once the
@@ -242,6 +245,7 @@ impl TileInfo {
         })
     }
 
+    #[cfg(feature = "encoder")]
     /// r433 — encoder-side §5.9.15 **non-uniform** (explicit) layout
     /// builder: the exact `TileInfo` the parser's
     /// `uniform_tile_spacing_flag = 0` path derives for the requested
@@ -354,6 +358,7 @@ impl TileInfo {
         })
     }
 
+    #[cfg(feature = "encoder")]
     /// The §5.11.51 [`crate::cdf::TileGeometry`] of tile number
     /// `tile_num` (row-major: `tile_row * TileCols + tile_col`), or
     /// `None` when out of range.
@@ -600,6 +605,7 @@ mod tests {
         assert_eq!(tile_log2(64, 4), 0);
     }
 
+    #[cfg(feature = "encoder")]
     /// A 16×16 frame with `use_128x128_superblock = 0`: sbCols = 1,
     /// sbRows = 1 ⇒ `minLog2TileCols = 0`, `maxLog2TileCols = 0`,
     /// `maxLog2TileRows = 0`. The uniform-spacing path reads
@@ -812,6 +818,7 @@ mod tests {
         assert_eq!(bits, 7);
     }
 
+    #[cfg(feature = "encoder")]
     /// r431 — [`TileInfo::uniform_layout`] must agree with the parser
     /// on every legal `(cols_log2, rows_log2)` pair of a 256×128 frame
     /// (`MiCols = 64`, `MiRows = 32`, 64-pel superblocks ⇒ `sbCols =
@@ -853,12 +860,14 @@ mod tests {
         assert!(TileInfo::uniform_layout(64, 32, false, 0, 2).is_none());
     }
 
+    #[cfg(feature = "encoder")]
     /// r431 — builder × parser lockstep: encode the builder's layout
     /// through the §5.9.15 writer and re-parse it; every field the
     /// parser derives must equal the builder's (the `tile_size_bytes`
     /// seed is normalised to the coded value first).
     #[test]
     fn uniform_layout_round_trips_through_the_writer() {
+        #[cfg(feature = "encoder")]
         use crate::encoder::bitwriter::BitWriter;
         for (mi_cols, mi_rows, cl2, rl2) in
             [(64u32, 32u32, 1u32, 1u32), (64, 32, 2, 0), (32, 32, 1, 1)]

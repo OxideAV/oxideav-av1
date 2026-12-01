@@ -166,7 +166,7 @@ fn bench(input: &str, threads: usize, repeat: usize, mode: Mode, dump: Option<&s
     // `stream=1`: the packets a demuxer would hand over, one temporal
     // unit each (a raw `.obu` is one unit already).
     let packets: Vec<Vec<u8>> = if stream && is_ivf {
-        oxideav_av1::encoder::ivf::IvfReader::new(&data)
+        oxideav_av1::ivf::IvfReader::new(&data)
             .expect("ivf")
             .read_all()
             .expect("ivf records")
@@ -190,7 +190,7 @@ fn bench(input: &str, threads: usize, repeat: usize, mode: Mode, dump: Option<&s
         }
         let mut sum = DecodeStageTimings::new();
         if is_ivf {
-            let reader = oxideav_av1::encoder::ivf::IvfReader::new(&data).expect("ivf");
+            let reader = oxideav_av1::ivf::IvfReader::new(&data).expect("ivf");
             for rec in reader.read_all().expect("ivf records") {
                 let _ = session.decode_temporal_unit(&rec.payload).expect("decode");
                 let s = session.last_stage_timings();

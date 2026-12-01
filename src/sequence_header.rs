@@ -58,8 +58,11 @@ pub const TC_UNSPECIFIED: u8 = 2;
 pub const MC_UNSPECIFIED: u8 = 2;
 /// `CSP_UNKNOWN` (§6.4.2 chroma sample position table).
 pub const CSP_UNKNOWN: u8 = 0;
+#[cfg(feature = "decoder")]
 const CP_BT_709: u8 = 1;
+#[cfg(feature = "decoder")]
 const TC_SRGB: u8 = 13;
+#[cfg(feature = "decoder")]
 const MC_IDENTITY: u8 = 0;
 
 // ---------------------------------------------------------------------
@@ -175,6 +178,7 @@ pub struct SequenceHeader {
 // Parser
 // ---------------------------------------------------------------------
 
+#[cfg(feature = "decoder")]
 /// Parse a `sequence_header_obu()` payload per §5.5.1.
 ///
 /// `payload` is the slice the OBU walker returned as
@@ -403,6 +407,7 @@ pub fn parse_sequence_header(payload: &[u8]) -> Result<SequenceHeader, Error> {
     })
 }
 
+#[cfg(feature = "decoder")]
 fn parse_timing_info(br: &mut BitReader<'_>) -> Result<TimingInfo, Error> {
     let num_units_in_display_tick = br.f(32)? as u32;
     let time_scale = br.f(32)? as u32;
@@ -420,6 +425,7 @@ fn parse_timing_info(br: &mut BitReader<'_>) -> Result<TimingInfo, Error> {
     })
 }
 
+#[cfg(feature = "decoder")]
 fn parse_decoder_model_info(br: &mut BitReader<'_>) -> Result<DecoderModelInfo, Error> {
     let buffer_delay_length_minus_1 = br.f(5)? as u8;
     let num_units_in_decoding_tick = br.f(32)? as u32;
@@ -433,6 +439,7 @@ fn parse_decoder_model_info(br: &mut BitReader<'_>) -> Result<DecoderModelInfo, 
     })
 }
 
+#[cfg(feature = "decoder")]
 fn parse_operating_parameters_info(
     br: &mut BitReader<'_>,
     dmi: &DecoderModelInfo,
@@ -448,6 +455,7 @@ fn parse_operating_parameters_info(
     })
 }
 
+#[cfg(feature = "decoder")]
 fn parse_color_config(br: &mut BitReader<'_>, seq_profile: u8) -> Result<ColorConfig, Error> {
     let high_bitdepth = br.f(1)? == 1;
     let mut twelve_bit = false;
@@ -552,6 +560,7 @@ fn parse_color_config(br: &mut BitReader<'_>, seq_profile: u8) -> Result<ColorCo
 mod tests {
     use super::*;
 
+    #[cfg(feature = "decoder")]
     /// SEQUENCE_HEADER OBU payload from
     /// `docs/video/av1/fixtures/tiny-i-only-16x16-prof0/input.ivf`.
     ///
@@ -575,6 +584,7 @@ mod tests {
     ///   subsampling_x=1 subsampling_y=1 film_grain_present=0
     const TINY_16X16_PROF0: &[u8] = &[0x00, 0x00, 0x00, 0x01, 0x9f, 0xfb, 0xff, 0xf3, 0x00, 0x80];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn parses_tiny_16x16_profile0_fixture() {
         let sh = parse_sequence_header(TINY_16X16_PROF0).expect("decodes");
@@ -623,6 +633,7 @@ mod tests {
         assert!(!sh.film_grain_params_present);
     }
 
+    #[cfg(feature = "decoder")]
     /// SEQUENCE_HEADER OBU payload from
     /// `docs/video/av1/fixtures/monochrome-grey-only/input.ivf`.
     ///
@@ -632,6 +643,7 @@ mod tests {
     const MONOCHROME_GREY_ONLY: &[u8] =
         &[0x00, 0x00, 0x00, 0x02, 0xaf, 0xff, 0xbf, 0xff, 0x35, 0x40];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn parses_monochrome_fixture() {
         let sh = parse_sequence_header(MONOCHROME_GREY_ONLY).expect("decodes");
@@ -647,6 +659,7 @@ mod tests {
         assert_eq!(sh.order_hint_bits, 7);
     }
 
+    #[cfg(feature = "decoder")]
     /// 12-bit 4:2:2 profile-2 fixture
     /// (`profile-2-yuv422-12bit/input.ivf`).
     ///
@@ -656,6 +669,7 @@ mod tests {
         0x40, 0x00, 0x00, 0x02, 0xaf, 0xff, 0xbf, 0xff, 0x3c, 0x44, 0x32, 0x1b, 0x14,
     ];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn parses_profile2_422_12bit_fixture() {
         let sh = parse_sequence_header(PROFILE2_422_12BIT).expect("decodes");
@@ -672,6 +686,7 @@ mod tests {
 
     // --- Unit / synthetic tests --------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn rejects_reserved_profile() {
         // seq_profile=3 (top 3 bits of first byte = 0b011 — but spec
@@ -681,6 +696,7 @@ mod tests {
         assert!(matches!(err, Error::ReservedProfile(3)));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn rejects_reduced_still_without_still_picture() {
         // bits: profile(3)=0, still_picture(1)=0, reduced(1)=1, ...
@@ -690,6 +706,7 @@ mod tests {
         assert!(matches!(err, Error::ReducedStillRequiresStill));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn unexpected_end_on_truncated_payload() {
         // Need at least 5 bits to read profile+still+reduced and a few
@@ -700,6 +717,7 @@ mod tests {
         assert_eq!(err, Error::UnexpectedEnd);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn reduced_still_picture_path_minimal() {
         // Build a minimal reduced-still SH:
@@ -769,6 +787,7 @@ mod tests {
         assert_eq!(sh.color_config.chroma_sample_position, CSP_UNKNOWN);
     }
 
+    #[cfg(feature = "decoder")]
     /// Pack a string of '0' / '1' characters into bytes, MSB first
     /// within each byte. Padding bits at the end are set to 0.
     fn pack_bits_msb(bits: &str) -> Vec<u8> {

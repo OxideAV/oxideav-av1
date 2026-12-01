@@ -425,6 +425,7 @@ mod tests {
     // §4.10.3 / §4.10.6 / §4.10.7 descriptor inverses
     // ---------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn uvlc_round_trip_against_reader() {
         for v in [0u32, 1, 2, 3, 7, 8, 100, 1_000, 65_535, 1_000_000] {
@@ -436,6 +437,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn uvlc_sentinel_round_trip() {
         let mut bw = BitWriter::new();

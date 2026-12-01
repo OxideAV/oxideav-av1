@@ -253,6 +253,7 @@ impl std::fmt::Debug for LoopRestorationFrameContext<'_> {
 // §7.17 top-level driver — av1-spec p.327 lines 18088-18106.
 // =====================================================================
 
+#[cfg(feature = "decoder")]
 /// §7.17 top-level loop-restoration driver — av1-spec p.327 lines
 /// 18088-18106.
 ///
@@ -400,6 +401,7 @@ pub fn loop_restore_rect<P: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// Copy `src_planes[plane]` into `dst_planes[plane]` in full — used by
 /// the §7.17 driver's `LrFrame = UpscaledCdefFrame` prelude. Both
 /// buffers carry the same `(rows, cols)` shape; on a mismatch the copy
@@ -686,6 +688,7 @@ pub fn sgr_project(
     clip3(0, max_sample, s)
 }
 
+#[cfg(feature = "encoder")]
 /// §7.17.3 box filter — av1-spec p.331-332 lines 18277-18389.
 ///
 /// Returns `F[h][w]` (row-major) for one `pass` of the self-guided
@@ -1121,6 +1124,7 @@ impl<P: Sample> LrSource for PlaneSource<'_, '_, P> {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — one stripe's §7.17.6 source for the in-place driver: the
 /// stripe's `UpscaledCdefFrame` rows `cdef_row0 ..` (a copy taken
 /// before the stripe is overwritten), and the pre-CDEF rows at the
@@ -1139,7 +1143,9 @@ pub(crate) struct StripeSource<'a, P: Sample = i32> {
     pub plane_end_y: i32,
 }
 
+#[cfg(feature = "decoder")]
 impl<P: Sample> StripeSource<'_, P> {
+    #[cfg(feature = "decoder")]
     /// The source row for a clamped `y` (§7.17.6 routing) and the
     /// column range `[0, plane_end_x]` it covers.
     #[inline]
@@ -1162,6 +1168,7 @@ impl<P: Sample> StripeSource<'_, P> {
     }
 }
 
+#[cfg(feature = "decoder")]
 impl<P: Sample> LrSource for StripeSource<'_, P> {
     #[inline]
     fn source(&self, x: i32, y: i32, geom: &LrBlockGeometry) -> i32 {
@@ -1193,6 +1200,7 @@ impl<P: Sample> LrSource for StripeSource<'_, P> {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — the pre-CDEF rows §7.17.6 reads across every stripe
 /// boundary of one plane: for boundary `s >= 1` at
 /// `B = ( 64 s - 8 ) >> subY` (while `B <= PlaneEndY`), the four
@@ -1206,7 +1214,9 @@ pub(crate) struct StripeBoundaryRows<P: Sample = i32> {
     pub rows: Vec<Vec<P>>,
 }
 
+#[cfg(feature = "decoder")]
 impl<P: Sample> StripeBoundaryRows<P> {
+    #[cfg(feature = "decoder")]
     /// Capture the boundary rows of `plane` (`sub_y` its subsampling).
     pub(crate) fn capture(plane: &PlaneBuffer<'_, P>, plane_end_y: i32, sub_y: u8) -> Self {
         let mut out = Self {
@@ -1217,6 +1227,7 @@ impl<P: Sample> StripeBoundaryRows<P> {
         out
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — the number of boundaries a plane of last row
     /// `plane_end_y` has (`s >= 1` with `( 64 s - 8 ) >> subY <=
     /// PlaneEndY`).
@@ -1228,6 +1239,7 @@ impl<P: Sample> StripeBoundaryRows<P> {
         (s - 1) as usize
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — capture the next boundary (`s = rows.len() + 1`) from
     /// `plane`; `false` (nothing captured) once past the last one. The
     /// four rows must be final deblocked samples not yet touched by
@@ -1255,6 +1267,7 @@ impl<P: Sample> StripeBoundaryRows<P> {
         true
     }
 
+    #[cfg(feature = "decoder")]
     /// The two rows above stripe `s` (`s >= 1`) / below stripe `s`.
     fn above(&self, stripe: usize) -> Option<&[P]> {
         if stripe == 0 {
@@ -1263,11 +1276,13 @@ impl<P: Sample> StripeBoundaryRows<P> {
         self.rows.get(stripe - 1).map(|r| &r[..2 * self.cols])
     }
 
+    #[cfg(feature = "decoder")]
     fn below(&self, stripe: usize) -> Option<&[P]> {
         self.rows.get(stripe).map(|r| &r[2 * self.cols..])
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — [`loop_restoration_frame`] in place: `planes` holds
 /// `UpscaledCdefFrame` and receives `LrFrame`, one stripe at a time.
 /// §7.17.6 reads CDEF samples only inside the unit's own stripe
@@ -1298,6 +1313,7 @@ pub(crate) fn loop_restoration_frame_in_place<P: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — one stripe's restoration rectangles (`stripe_unit_rects`
 /// grouped by `stripe_start_y`): the stripe ordinal, its plane rows
 /// `[ y0, y1 )` and the rectangles.
@@ -1309,6 +1325,7 @@ pub(crate) struct PlaneStripe {
     pub rects: Vec<LrBlockGeometry>,
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — the stripes of `plane` that carry restoration (empty when
 /// the plane's `FrameRestorationType` is `RESTORE_NONE`).
 pub(crate) fn plane_stripes(ctx: &LoopRestorationFrameContext<'_>, plane: u8) -> Vec<PlaneStripe> {
@@ -1336,6 +1353,7 @@ pub(crate) fn plane_stripes(ctx: &LoopRestorationFrameContext<'_>, plane: u8) ->
     out
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — restore one stripe in place: `out` holds the stripe's
 /// CDEF rows (the whole plane, or the stripe's own row window with
 /// `out_row0` its first plane row); the stripe is copied into
@@ -1381,6 +1399,7 @@ pub(crate) fn restore_stripe_in_place<P: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// The stripe ordinal `s` of a rectangle's `StripeStartY = ( -8 + 64
 /// s ) >> subY`.
 fn stripe_index(stripe_start_y: i32, ctx: &LoopRestorationFrameContext<'_>, plane: u8) -> usize {
@@ -1614,6 +1633,7 @@ mod tests {
         assert_eq!(count_units_in_frame(256, 240), 1); // (240 + 128) / 256 = 1
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn loop_restoration_frame_no_op_when_uses_lr_false() {
         // UsesLr == 0 ⇒ the driver just copies UpscaledCdefFrame into
@@ -1662,6 +1682,7 @@ mod tests {
         assert!(lr_buf.samples.iter().all(|&v| v == 200));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn loop_restoration_frame_restore_none_keeps_cdef_copy() {
         // Per-plane FrameRestorationType == RESTORE_NONE ⇒ LrFrame
@@ -1711,6 +1732,7 @@ mod tests {
         assert!(lr_buf.samples.iter().all(|&v| v == 175));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn wiener_filter_identity_filter_recovers_source() {
         // With coeff = [0, 0, 0], wiener_coefficients returns
@@ -1920,6 +1942,7 @@ mod tests {
         assert_eq!(geom.stripe_end_y, 55);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn self_guided_uniform_zero_weights_recovers_source() {
         // Per av1-spec p.330 lines 18260-18271: when w0 == w1 == 0 (so
@@ -1982,6 +2005,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn self_guided_w2_zero_recovers_source_directly() {
         // w0 = 0, w1 = 128 ⇒ w2 = 0; projection reduces to
@@ -2034,6 +2058,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn self_guided_set_10_r0_zero_uses_u_for_flt0() {
         // SGR_PARAMS[10] = [0, 0, 1, 5] ⇒ r0 == 0. Per av1-spec p.330
@@ -2087,6 +2112,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn self_guided_set_14_r1_zero_uses_u_for_flt1() {
         // SGR_PARAMS[14] = [2, 30, 0, 0] ⇒ r1 == 0. Symmetric to the
@@ -2139,6 +2165,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn box_filter_r0_returns_zeroed_buffer() {
         // av1-spec p.331 line 18294: r == 0 ⇒ box_filter terminates
@@ -2184,6 +2211,7 @@ mod tests {
         assert!(out.iter().all(|&v| v == 0));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn self_guided_clips_to_sample_range() {
         // The projection result is `Clip1(s)` per av1-spec p.330 line

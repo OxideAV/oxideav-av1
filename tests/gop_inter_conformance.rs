@@ -10,6 +10,8 @@
 //! additionally equals the input planes. The external half (byte-exact
 //! decode in independent black-box AV1 decoders) is validated during
 //! the round and pinned via `fixture_conformance.rs`.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{Yuv420Frame, encode_gop_yuv420_with_q};

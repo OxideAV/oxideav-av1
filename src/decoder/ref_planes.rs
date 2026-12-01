@@ -21,8 +21,10 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use crate::Error;
 
+#[cfg(feature = "decoder")]
 /// `published` once every row of every plane is final.
 const COMPLETE: u32 = u32::MAX;
+#[cfg(feature = "decoder")]
 /// `published` once the writer was dropped before completing (the
 /// frame's decode failed): readers error instead of waiting forever.
 const FAILED: u32 = u32::MAX - 1;
@@ -57,11 +59,13 @@ impl std::fmt::Debug for RefPlanes {
     }
 }
 
+#[cfg(feature = "decoder")]
 fn cells(len: usize) -> Box<[UnsafeCell<u16>]> {
     (0..len).map(|_| UnsafeCell::new(0)).collect()
 }
 
 impl RefPlanes {
+    #[cfg(feature = "decoder")]
     /// Already-final planes (the serial decode's store).
     pub(crate) fn complete(planes: Vec<Vec<u16>>, dims: Vec<(u32, u32)>, sub_y: u32) -> Arc<Self> {
         let bufs = planes
@@ -78,6 +82,7 @@ impl RefPlanes {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// Empty planes of `dims` and their unique writer.
     pub(crate) fn with_writer(dims: Vec<(u32, u32)>, sub_y: u32) -> (Arc<Self>, RefPlanesWriter) {
         let bufs = dims
@@ -99,16 +104,19 @@ impl RefPlanes {
         (planes, writer)
     }
 
+    #[cfg(feature = "decoder")]
     /// `(width, height)` per plane.
     pub(crate) fn dims(&self) -> &[(u32, u32)] {
         &self.dims
     }
 
+    #[cfg(feature = "decoder")]
     /// Luma height (rows of plane 0).
     pub(crate) fn luma_height(&self) -> u32 {
         self.dims.first().map_or(0, |d| d.1)
     }
 
+    #[cfg(feature = "decoder")]
     fn plane_rows(&self, plane: usize, published: u32) -> usize {
         let h = self.dims[plane].1 as usize;
         match published {
@@ -121,16 +129,19 @@ impl RefPlanes {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `true` once every row is final.
     pub(crate) fn is_complete(&self) -> bool {
         self.published.load(Ordering::Acquire) == COMPLETE
     }
 
+    #[cfg(feature = "decoder")]
     /// `true` once every row is final or the producing decode failed.
     pub(crate) fn is_settled(&self) -> bool {
         matches!(self.published.load(Ordering::Acquire), COMPLETE | FAILED)
     }
 
+    #[cfg(feature = "decoder")]
     /// The readable prefix of `plane` (the rows published so far).
     pub(crate) fn readable(&self, plane: usize) -> &[u16] {
         let p = self.published.load(Ordering::Acquire);
@@ -142,11 +153,13 @@ impl RefPlanes {
         unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<u16>(), len) }
     }
 
+    #[cfg(feature = "decoder")]
     /// The whole of `plane` once complete.
     pub(crate) fn full(&self, plane: usize) -> Option<&[u16]> {
         self.is_complete().then(|| self.readable(plane))
     }
 
+    #[cfg(feature = "decoder")]
     /// Block until at least `luma_rows` luma rows (and the matching
     /// chroma rows) are published, or every row when `luma_rows`
     /// reaches the frame height.
@@ -178,6 +191,7 @@ impl RefPlanes {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Block until every row is final.
     ///
     /// ## Errors
@@ -187,6 +201,7 @@ impl RefPlanes {
         self.wait_rows(u32::MAX)
     }
 
+    #[cfg(feature = "decoder")]
     fn set_published(&self, p: u32) {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.published.store(p, Ordering::Release);
@@ -194,6 +209,7 @@ impl RefPlanes {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// The unique writer of a [`RefPlanes`]: writes unpublished rows and
 /// publishes them top-down. Dropping it before [`Self::finish`] marks
 /// the planes failed.
@@ -212,11 +228,13 @@ impl std::fmt::Debug for RefPlanesWriter {
 }
 
 impl RefPlanesWriter {
+    #[cfg(feature = "decoder")]
     /// The planes this writer fills.
     pub(crate) fn planes(&self) -> &Arc<RefPlanes> {
         &self.planes
     }
 
+    #[cfg(feature = "decoder")]
     /// Plane rows `[ y0, y1 )` of `plane`, which must lie at or below
     /// the published prefix (panics otherwise — a published row is
     /// never written again).
@@ -240,6 +258,7 @@ impl RefPlanesWriter {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Publish the first `luma_rows` luma rows (and the matching chroma
     /// rows); `luma_rows >=` the frame height publishes everything.
     pub(crate) fn publish(&mut self, luma_rows: u32) {
@@ -252,6 +271,7 @@ impl RefPlanesWriter {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Publish every row.
     pub(crate) fn finish(mut self) {
         self.publish(u32::MAX);

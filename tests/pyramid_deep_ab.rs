@@ -13,6 +13,8 @@
 //! and PSNR (CSV + aggregate deltas), every deep/adaptive stream and
 //! its reconstruction dumped for external black-box decoder
 //! validation.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::PRIMARY_REF_NONE;
 use oxideav_av1::decoder::decode_av1_spec;

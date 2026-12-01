@@ -76,6 +76,7 @@ impl ObuType {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// The raw 4-bit `obu_type` value that produced `self`.
     pub fn as_raw(&self) -> u8 {
         match self {
@@ -434,6 +435,7 @@ mod tests {
         assert_eq!(err, Error::MissingSizeField);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn reserved_obu_type_preserves_raw_value() {
         // obu_type == 9 is reserved per §6.2.2; we should see the raw

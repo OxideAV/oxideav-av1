@@ -13,6 +13,7 @@
 //! directories at test time) keeps the integration test
 //! self-contained — the crate is published to crates.io as a
 //! stand-alone artifact and the `docs/` corpus is workspace-only.
+#![cfg(feature = "decoder")]
 
 use oxideav_av1::parse_sequence_header;
 

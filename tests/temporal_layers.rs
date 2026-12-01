@@ -6,6 +6,8 @@
 //!
 //! Spec provenance: `docs/video/av1/av1-spec.txt` §5.3.1 (drop_obu),
 //! §5.3.3, §5.5.1, §6.7.5, §7.5.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::{SpecFrame, decode_av1_spec, decode_av1_spec_at_operating_point};
 use oxideav_av1::encoder::{

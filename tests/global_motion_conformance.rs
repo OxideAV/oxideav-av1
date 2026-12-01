@@ -11,6 +11,8 @@
 //!
 //! External black-box validation of these streams is exercised during
 //! the round and pinned via `fixture_conformance.rs` corpus entries.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{EncodedGop, Yuv420Frame, encode_gop_yuv420_with_q};

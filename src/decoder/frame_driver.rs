@@ -43,18 +43,18 @@ use crate::cdf::{
     FrameInterOrderHints, InterFrameContext, InterWalkPixels, MotionFieldMvs, PartitionWalker,
     QuantizerParams, TileCdfContext, TileDecodeParams, TileGeometry,
 };
-use crate::encoder::ivf::IvfReader;
-use crate::encoder::tile_group_obu::{TilePayload, parse_tile_group_obu_body};
 use crate::film_grain::film_grain_synthesis;
 use crate::frame_header::{
     FrameHeader, NUM_REF_FRAMES, PRIMARY_REF_NONE, RefInfo, parse_frame_header_with_refs,
 };
 use crate::inter_pred::get_relative_dist;
+use crate::ivf::IvfReader;
 use crate::loop_filter::PlaneBuffer;
 use crate::obu::{ObuIter, ObuType};
 use crate::platform::StageClock;
 use crate::sequence_header::{SequenceHeader, parse_sequence_header};
 use crate::symbol_decoder::SymbolDecoder;
+use crate::tile_group::{TilePayload, parse_tile_group_obu_body};
 use crate::uncompressed_header_tail::{
     ALTREF_FRAME, LAST_FRAME, MAX_SEGMENTS, SEG_LVL_ALT_Q, SEG_LVL_SKIP, SegmentationParams,
 };
@@ -908,7 +908,7 @@ pub fn decode_frame_spec(
 fn parse_tile_group_body_with_ti(
     ti: &crate::tile_info::TileInfo,
     body: &[u8],
-) -> Result<crate::encoder::tile_group_obu::ParsedTileGroup, Error> {
+) -> Result<crate::tile_group::ParsedTileGroup, Error> {
     let ceil_log2 = |v: u32| -> u32 {
         if v <= 1 {
             0

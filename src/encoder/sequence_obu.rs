@@ -355,12 +355,14 @@ fn write_uvlc(bw: &mut BitWriter, value: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::sequence_header::parse_sequence_header;
 
     // ---------------------------------------------------------------
     // Round-trip helpers
     // ---------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     fn assert_round_trip(sh: &SequenceHeader) {
         let payload = write_sequence_header_obu(sh);
         let parsed = parse_sequence_header(&payload).expect("encoder output must parse cleanly");
@@ -372,6 +374,7 @@ mod tests {
         assert_eq!(parsed, expected, "round-trip mismatch");
     }
 
+    #[cfg(feature = "decoder")]
     fn tiny_16x16_profile0() -> SequenceHeader {
         // Mirror the parser-side fixture `TINY_16X16_PROF0`.
         SequenceHeader {
@@ -437,11 +440,13 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_tiny_16x16_profile0() {
         assert_round_trip(&tiny_16x16_profile0());
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_monochrome() {
         let mut sh = tiny_16x16_profile0();
@@ -456,6 +461,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_profile2_yuv422_12bit() {
         let mut sh = tiny_16x16_profile0();
@@ -475,6 +481,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_reduced_still_picture() {
         let mut sh = tiny_16x16_profile0();
@@ -497,6 +504,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_with_timing_info_equal_picture_interval() {
         let mut sh = tiny_16x16_profile0();
@@ -510,6 +518,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_with_timing_and_decoder_model() {
         let mut sh = tiny_16x16_profile0();
@@ -539,6 +548,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_multiple_operating_points_with_high_level() {
         let mut sh = tiny_16x16_profile0();
@@ -555,6 +565,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_with_initial_display_delay() {
         let mut sh = tiny_16x16_profile0();
@@ -564,6 +575,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_with_color_description() {
         let mut sh = tiny_16x16_profile0();
@@ -574,6 +586,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_with_frame_id_numbers() {
         let mut sh = tiny_16x16_profile0();
@@ -583,6 +596,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_force_screen_content_tools_off() {
         let mut sh = tiny_16x16_profile0();
@@ -593,6 +607,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_force_screen_content_tools_explicit_integer_mv() {
         let mut sh = tiny_16x16_profile0();
@@ -601,6 +616,7 @@ mod tests {
         assert_round_trip(&sh);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_disabled_order_hint() {
         let mut sh = tiny_16x16_profile0();
@@ -615,6 +631,7 @@ mod tests {
     // Byte-exact: encode → parse the parser's own fixture
     // ---------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn encoder_output_parses_to_same_struct_as_fixture() {
         // The parser's TINY_16X16_PROF0 fixture decodes to a known
@@ -639,6 +656,7 @@ mod tests {
     // uvlc internal helper
     // ---------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn uvlc_writer_matches_reader_for_low_values() {
         for v in [0u32, 1, 2, 3, 7, 8, 100, 1_000, 65_535, 1_000_000] {
@@ -651,6 +669,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn uvlc_writer_sentinel_round_trips() {
         let mut bw = BitWriter::new();

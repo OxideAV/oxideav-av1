@@ -14,6 +14,9 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.11.1, §5.11.2 (tiles are
 //! independently decodable), §7.9, §7.11.3, §7.20.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::decoder::{SpecDecodeSession, decode_av1_spec};
 use oxideav_av1::encoder::{

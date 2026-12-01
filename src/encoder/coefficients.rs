@@ -1204,6 +1204,7 @@ mod tests {
         TX_4X4, TX_8X8, TX_16X16, TX_32X32, TX_CLASS_2D, TX_CLASS_HORIZ, TileCdfContext,
         get_br_ctx, get_coeff_base_ctx, get_coeff_base_eob_ctx,
     };
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
     // -----------------------------------------------------------------
@@ -1211,6 +1212,7 @@ mod tests {
     // read inside `PartitionWalker::coefficients`.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Tiny shim that mirrors `coefficients()`'s very first `S()` —
     /// the `all_zero` read — over the caller-supplied ctx pair.
     /// Used so the txb_skip round-trip tests need only the §5.11.39
@@ -1225,6 +1227,7 @@ mod tests {
         dec.read_symbol(cdf).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// `all_zero = 1` on the simplest ctx (`tx_sz_ctx = 0`, `ctx = 0`)
     /// — the §5.11.39 short-circuit arm. Round-trips through a fresh
     /// CDF context.
@@ -1241,6 +1244,7 @@ mod tests {
         assert_eq!(all_zero, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// `all_zero = 0` — the non-short-circuit arm. Round-trips at the
     /// same ctx.
     #[test]
@@ -1256,6 +1260,7 @@ mod tests {
         assert_eq!(all_zero, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `tx_sz_ctx = 4` (TX_64X64 group), `ctx = 12` (the
     /// TXB_SKIP_CONTEXTS upper edge). Confirms the full ctx grid
     /// round-trips, not just the (0, 0) origin.
@@ -1305,6 +1310,7 @@ mod tests {
     // loop).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Local helper mirroring the §5.11.39 lines 19–55 reader — pulled
     /// in to drive the round-trip without standing up the full
     /// `coefficients()` reader (which also reads the coeff_base /
@@ -1387,6 +1393,7 @@ mod tests {
         eob
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 1` on a TX_4X4 luma block, intra. Smallest possible EOB
     /// (eobPt = 1 ⇒ no refinement bits). Round-trips through
     /// `read_eob`.
@@ -1403,6 +1410,7 @@ mod tests {
         assert_eq!(eob, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 2` on TX_4X4 (eobPt = 2, base eob = 2, eobShift = -1 ⇒
     /// no refinement). Round-trip.
     #[test]
@@ -1418,6 +1426,7 @@ mod tests {
         assert_eq!(eob, 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 3` on TX_4X4 (eobPt = 3 ⇒ refinement window 1 bit;
     /// residue = 0, so eob_extra writes the MSB = 0). Round-trip.
     #[test]
@@ -1433,6 +1442,7 @@ mod tests {
         assert_eq!(eob, 3);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 8` on TX_4X4 (eobPt = 4 ⇒ refinement 2 bits, residue
     /// = 8 - 5 = 3 ⇒ MSB+L(1) = 1,1). Round-trip.
     #[test]
@@ -1448,6 +1458,7 @@ mod tests {
         assert_eq!(eob, 8);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 16` on TX_8X8 — eobMultisize = 1 ⇒ eob_pt_32 row, eobPt
     /// = 5 ⇒ refinement 3 bits, residue = 16 - 9 = 7 ⇒ MSB+L(1)+L(1) =
     /// 1,1,1. Round-trips through the eob_pt_32 selector.
@@ -1464,6 +1475,7 @@ mod tests {
         assert_eq!(eob, 16);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 5` on TX_16X16 chroma block, intra, TX_CLASS_HORIZ —
     /// exercises ptype = 1 axis and tx_class != TX_CLASS_2D ctx-axis
     /// flip (eob_pt_ctx = 1).
@@ -1489,6 +1501,7 @@ mod tests {
         assert_eq!(eob, 5);
     }
 
+    #[cfg(feature = "decoder")]
     /// `eob = 17` on TX_32X32, inter — eobMultisize = 3 (eob_pt_128
     /// row). eobPt = 6 (base = 17, refinement 4 bits, residue = 0).
     /// Round-trip.
@@ -1545,6 +1558,7 @@ mod tests {
     // read at the c == 0 forward-scan position.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Tiny shim that mirrors the `dc_sign` read at `c == 0`.
     fn read_dc_sign(
         dec: &mut SymbolDecoder<'_>,
@@ -1556,6 +1570,7 @@ mod tests {
         dec.read_symbol(cdf).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// `dc_sign = 0` (positive DC) on luma, ctx 0 — round-trips.
     #[test]
     fn write_dc_sign_positive_round_trip_luma() {
@@ -1570,6 +1585,7 @@ mod tests {
         assert_eq!(s, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `dc_sign = 1` (negative DC) on chroma, ctx 2 (upper edge of
     /// DC_SIGN_CONTEXTS) — round-trips.
     #[test]
@@ -1610,6 +1626,7 @@ mod tests {
     // calls into the same SymbolWriter.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Sequence `txb_skip = 0` followed by `eob_pt(eob = 4)` on TX_4X4.
     /// Confirms two distinct §8.2.6 S() writes round-trip through two
     /// distinct §8.2.6 S() reads with the §8.3 CDF adaptation engaged
@@ -1635,6 +1652,7 @@ mod tests {
     // read against the matching `TileCoeffBaseEobCdf` row.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Shim mirroring the §5.11.39 line-60 reader: one S() against
     /// `coeff_base_eob_cdf(tx_sz_ctx, ptype, ctx)`. Returns the §9.4
     /// symbol (0..=2); the spec maps `level = sym + 1`.
@@ -1649,6 +1667,7 @@ mod tests {
         dec.read_symbol(cdf).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_base_eob = 0` (level 1) on the simplest ctx — round-trips.
     #[test]
     fn write_coeff_base_eob_zero_round_trip() {
@@ -1663,6 +1682,7 @@ mod tests {
         assert_eq!(sym, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_base_eob = 2` (level 3 — the largest base level codable
     /// via `coeff_base_eob` per §5.11.39 p.91) on TX_16X16 chroma at
     /// ctx 3 (upper edge of SIG_COEF_CONTEXTS_EOB) — round-trips.
@@ -1706,6 +1726,7 @@ mod tests {
     // read against the matching `TileCoeffBaseCdf` row.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Shim mirroring the §5.11.39 line-63 reader: one S() against
     /// `coeff_base_cdf(tx_sz_ctx, ptype, ctx)`. Returns the §9.4 symbol
     /// (0..=3) which is also the spec's `level`.
@@ -1720,6 +1741,7 @@ mod tests {
         dec.read_symbol(cdf).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_base = 0` (level 0 — the coefficient is zero) on the
     /// simplest ctx — round-trips.
     #[test]
@@ -1735,6 +1757,7 @@ mod tests {
         assert_eq!(sym, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_base = 3` (level 3 — the chain-continues sentinel per
     /// §5.11.39 line 64 `level > NUM_BASE_LEVELS` gate) on TX_32X32
     /// luma at ctx 41 (upper edge of SIG_COEF_CONTEXTS = 42) — round
@@ -1777,6 +1800,7 @@ mod tests {
     // against the matching `TileCoeffBrCdf` row.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Shim mirroring the §5.11.39 lines 65-70 per-iteration reader:
     /// one S() against `coeff_br_cdf(tx_sz_ctx, ptype, ctx)`. Returns
     /// the §9.4 symbol (0..=BR_CDF_SIZE-1 = 0..=3).
@@ -1791,6 +1815,7 @@ mod tests {
         dec.read_symbol(cdf).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_br = 0` — the chain terminates after one iteration with
     /// no magnitude extension. Round-trips on the simplest ctx.
     #[test]
@@ -1806,6 +1831,7 @@ mod tests {
         assert_eq!(sym, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_br = BR_CDF_SIZE - 1 = 3` — the chain-continues sentinel
     /// per §5.11.39 line 68 `if (coeff_br < BR_CDF_SIZE - 1) break`
     /// guard. On TX_8X8 chroma at ctx 20 (upper edge of
@@ -1831,6 +1857,7 @@ mod tests {
         assert_eq!(sym, (BR_CDF_SIZE - 1) as u32);
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeff_br` on TX_64X64 — the §8.3.2 selector clamps `txSzCtx`
     /// at `TX_32X32`, so a caller passing `tx_sz_ctx = TX_64X64 = 4`
     /// must still round-trip (the selector mirror in both writer +
@@ -1878,6 +1905,7 @@ mod tests {
     // helpers.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Tiny synthetic block at TX_4X4 luma, TX_CLASS_2D, with eob = 2
     /// (two non-zero scan positions). At c = 1 (the EOB position) we
     /// write `coeff_base_eob = 0` (level 1); at c = 0 we write
@@ -1955,6 +1983,7 @@ mod tests {
     // entry inside the forward-scan loop.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Shim mirroring the §5.11.39 lines 75-93 reader: a do-while unary
     /// length prefix followed by `length - 1` raw L(1) data bits.
     /// Returns the rebuilt `Quant[pos]` magnitude (`x + COEFF_BASE_RANGE
@@ -1981,6 +2010,7 @@ mod tests {
         x + (COEFF_BASE_RANGE as u32) + (NUM_BASE_LEVELS as u32)
     }
 
+    #[cfg(feature = "decoder")]
     /// `value = 15` — the smallest §5.11.39 magnitude that enters the
     /// golomb tail (just past the `NUM_BASE_LEVELS + COEFF_BASE_RANGE =
     /// 14` gate). `x = 1`, `length = 1` ⇒ just the unary terminator,
@@ -1996,6 +2026,7 @@ mod tests {
         assert_eq!(value, 15);
     }
 
+    #[cfg(feature = "decoder")]
     /// `value = 16` — `x = 2`, `length = 2` ⇒ one zero, one terminator,
     /// one data bit = 0. Round-trips.
     #[test]
@@ -2009,6 +2040,7 @@ mod tests {
         assert_eq!(value, 16);
     }
 
+    #[cfg(feature = "decoder")]
     /// `value = 21` — `x = 7 = 0b111`, `length = 3` ⇒ `00 1 11` (two
     /// zeros, terminator, two data bits = 1, 1). Round-trips and
     /// confirms MSB-first data emission.
@@ -2023,6 +2055,7 @@ mod tests {
         assert_eq!(value, 21);
     }
 
+    #[cfg(feature = "decoder")]
     /// `value = 270` — `x = 256 = 0b1_0000_0000`, `length = 9`. Eight
     /// zero data bits below the implicit MSB. Round-trips and exercises
     /// the middle-of-range length.
@@ -2037,6 +2070,7 @@ mod tests {
         assert_eq!(value, 270);
     }
 
+    #[cfg(feature = "decoder")]
     /// `value` exhaustively swept across small magnitudes — every
     /// representable magnitude with `length <= 4` (i.e. `x ∈ 1..=15`,
     /// `Quant[pos] ∈ 15..=29`) round-trips. This exercises every byte
@@ -2055,6 +2089,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `value = 1048589` — the maximum representable magnitude
     /// (`x = 0xFFFFF = 1_048_575`, `length = 20`). Confirms the
     /// §6.10.34 upper edge round-trips.
@@ -2098,6 +2133,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Sequence `dc_sign` then `write_golomb` — the natural pairing
     /// inside the §5.11.39 forward-scan loop at `c == 0` when the DC
     /// magnitude exceeds 14. Confirms the L(1) golomb bits compose
@@ -2131,6 +2167,7 @@ mod tests {
 
     use crate::cdf::{PartitionWalker, TX_4X4 as TX_4X4_C, TX_8X8 as TX_8X8_C, TileGeometry};
 
+    #[cfg(feature = "decoder")]
     /// Helper: build a minimal `PartitionWalker` to host a
     /// `coefficients()` invocation. The reader is stateless on `self`
     /// (the body only reads `decoder` / `cdfs` / the caller args), so
@@ -2145,6 +2182,7 @@ mod tests {
         PartitionWalker::new(8, 8, geom).expect("walker construction")
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper: encode `quant_in` with the driver, then decode the bytes
     /// back through `PartitionWalker::coefficients`, and return both the
     /// reader's `CoefficientsReadout` and the populated decoder
@@ -2218,6 +2256,7 @@ mod tests {
         (readout, quant_out)
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 1: all-zero TX_4X4 luma block. The
     /// driver's §5.11.39 line-13 short-circuit emits a single
     /// `txb_skip = 1` S(); the reader returns
@@ -2232,6 +2271,7 @@ mod tests {
         assert!(quant_out.iter().all(|&q| q == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 2: TX_4X4 luma with a single non-zero
     /// coefficient at scan[0] (the DC). Magnitude 1, positive sign.
     /// Exercises the smallest non-trivial coefficient encode:
@@ -2249,6 +2289,7 @@ mod tests {
         assert!(quant_out[1..].iter().all(|&q| q == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 3: TX_4X4 luma with two non-zero
     /// coefficients — DC = -1 and scan[1] = +2. Exercises the
     /// reverse-scan loop with two iterations (`coeff_base_eob` at
@@ -2267,6 +2308,7 @@ mod tests {
         assert!(quant_out[2..].iter().all(|&q| q == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 4: TX_4X4 luma with magnitude 3 at DC,
     /// which forces the §5.11.39 line-64 `level > NUM_BASE_LEVELS = 2`
     /// gate open ⇒ enters the `coeff_br` chain (one iteration with
@@ -2282,6 +2324,7 @@ mod tests {
         assert_eq!(quant_out[0], 3);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 5: TX_4X4 luma with magnitude 8 at DC.
     /// `coeff_base_eob = 2` (level 3) + `coeff_br` chain of sym = 3,
     /// then sym = 2 (level 3 + 3 + 2 = 8). Exercises a mid-chain
@@ -2296,6 +2339,7 @@ mod tests {
         assert_eq!(quant_out[0], 8);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 6: TX_4X4 luma with magnitude 14 at DC —
     /// the §5.11.39 line-73 golomb-gate boundary. coeff_base_eob = 2 +
     /// four coeff_br iters (each sym = 3 or the last sym = 2; here
@@ -2310,6 +2354,7 @@ mod tests {
         assert_eq!(quant_out[0], 14);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 7: TX_4X4 luma with magnitude 15 at DC.
     /// coeff_base_eob = 2 + four coeff_br iters each sym = 3 ⇒ level
     /// saturates at 15; then forward-scan golomb tail fires (x = 1,
@@ -2325,6 +2370,7 @@ mod tests {
         assert_eq!(quant_out[0], 15);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 8: TX_4X4 luma with magnitude 30 at
     /// scan[1] (mid-block AC, not DC) — the forward-scan sign at c = 1
     /// is an L(1) `sign_bit`, not `dc_sign`. Magnitude saturates the
@@ -2343,6 +2389,7 @@ mod tests {
         assert_eq!(readout.eob, 2, "eob counts past the highest non-zero");
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 9: TX_8X8 luma with a small dense pattern
     /// across the first 6 scan positions, mixed signs, all magnitudes
     /// ≤ 3. Exercises the reverse-scan loop over several iterations
@@ -2369,6 +2416,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 10: TX_4X4 chroma U with positive DC and
     /// a single AC. Exercises the `plane = 1` / `ptype = 1` axis —
     /// distinct CDF rows on both sides — plus `dc_sign_ctx = 1` and
@@ -2385,6 +2433,7 @@ mod tests {
         assert_eq!(quant_out[2], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end round-trip 11: TX_4X4 luma with a large golomb-tail
     /// magnitude (200) at scan[2] (AC). x = 186 = 0b1011_1010,
     /// length = 8. Exercises a wide golomb data payload composed with

@@ -271,6 +271,7 @@ mod tests {
         assert_eq!(cfg.to_bytes(), vec![0x81, 0x00, 0x0c, 0x00]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn non_420_records_ignore_the_uncoded_sample_position() {
         // A 4:4:4 High-profile lossless item from a third-party

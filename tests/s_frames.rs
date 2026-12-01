@@ -27,11 +27,14 @@
 //!   decoded frames"); the spliced stream and our decode of it are
 //!   dumped under `OXIDEAV_AV1_SFRAME_DUMP_DIR` for external
 //!   black-box decoder cross-validation.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::ivf::{FOURCC_AV01, IvfWriter};
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_tuned};
-use oxideav_av1::frame_header::{ALL_FRAMES_PUB, FrameType, PRIMARY_REF_NONE, RefInfo};
+use oxideav_av1::frame_header::ALL_FRAMES_PUB;
+use oxideav_av1::frame_header::{FrameType, PRIMARY_REF_NONE, RefInfo};
 use oxideav_av1::obu::{ObuIter, ObuType};
 use oxideav_av1::sequence_header::parse_sequence_header;
 

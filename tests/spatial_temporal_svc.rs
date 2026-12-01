@@ -8,6 +8,8 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.3.1, §5.3.3, §5.5.1, §5.9.2,
 //! §6.7.5, §7.5, §7.20.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{

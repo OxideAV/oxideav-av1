@@ -218,8 +218,10 @@ mod tests {
         PARTITION_HORZ_A, PARTITION_HORZ_B, PARTITION_VERT_4, PARTITION_VERT_A, PARTITION_VERT_B,
         partition_ctx,
     };
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
+    #[cfg(feature = "decoder")]
     /// Bridge helper: build a fresh `(SymbolWriter, TileCdfContext)`
     /// pair, run `f`, finish, and replay through `SymbolDecoder` against
     /// a parallel `TileCdfContext`. Returns `(decoded_partition,
@@ -257,6 +259,7 @@ mod tests {
         decode_partition_local(&mut d, &mut dec_cdfs, b_size, has_rows, has_cols, ctx)
     }
 
+    #[cfg(feature = "decoder")]
     /// Local re-implementation of the §5.11.4 first conditional's
     /// *symbol-read* portion — mirrors what
     /// [`crate::cdf::PartitionWalker::decode_partition`] reads, without
@@ -331,6 +334,7 @@ mod tests {
         assert!(!partition_split_only(BLOCK_16X16, true, true));
     }
 
+    #[cfg(feature = "decoder")]
     /// `b_size < BLOCK_8X8`: no symbol read; round-trip recovers
     /// PARTITION_NONE for free.
     #[test]
@@ -357,6 +361,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// `!has_rows && !has_cols` at BLOCK_16X16: forced PARTITION_SPLIT,
     /// no symbol read; round-trip recovers PARTITION_SPLIT.
     #[test]
@@ -383,6 +388,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// `has_rows && has_cols` at BLOCK_16X16: every one of the 10
     /// §6.10.4 partition ordinals roundtrips through the W16 default
     /// CDF row (the partition with index N selects symbol N).
@@ -426,6 +432,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// W128 (BLOCK_128X128) round-trips the 8 partition ordinals it
     /// supports: NONE / HORZ / VERT / SPLIT / HORZ_A / HORZ_B / VERT_A /
     /// VERT_B (the §6.10.4 ordinals 0-7).
@@ -452,6 +459,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `has_cols` only at BLOCK_16X16: PARTITION_HORZ (sym 0) and
     /// PARTITION_SPLIT (sym 1) round-trip through the
     /// `split_or_horz` 2-symbol folded CDF.
@@ -493,6 +501,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `has_rows` only at BLOCK_16X16: PARTITION_VERT (sym 0) and
     /// PARTITION_SPLIT (sym 1) round-trip through the
     /// `split_or_vert` 2-symbol folded CDF.
@@ -552,6 +561,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Sanity: multi-block roundtrip composition. Write a sequence of
     /// partition symbols spanning the full alphabet at varying ctx,
     /// then replay them through a parallel decoder using the same

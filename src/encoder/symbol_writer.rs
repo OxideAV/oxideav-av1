@@ -693,6 +693,7 @@ impl SymbolWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
     /// The bit-serial big-integer formulation of the writer (`low` as
@@ -824,6 +825,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r409 §8.2.4 termination: the emitted tile payload ends with the
     /// OBU trailing-bits pattern — scanning from the end, the padding
     /// is all-zero bits up to a single `1` (the `trailingBitPosition`
@@ -865,6 +867,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_bool` followed by `read_bool` recovers the original bit.
     #[test]
     fn bool_round_trip_single_zero() {
@@ -875,6 +878,7 @@ mod tests {
         assert_eq!(d.read_bool().unwrap(), 0);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn bool_round_trip_single_one() {
         let mut w = SymbolWriter::new(true);
@@ -884,6 +888,7 @@ mod tests {
         assert_eq!(d.read_bool().unwrap(), 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// Mixed pattern of bools.
     #[test]
     fn bool_round_trip_pattern() {
@@ -899,6 +904,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Multi-symbol round trip with a uniform-ish N=4 CDF and the §8.3
     /// adaptation enabled on *both* sides.
     #[test]
@@ -922,6 +928,7 @@ mod tests {
         assert_eq!(enc_cdf, dec_cdf, "encoder/decoder CDFs diverged");
     }
 
+    #[cfg(feature = "decoder")]
     /// Skewed CDF (heavy bias toward symbol 0).
     #[test]
     fn skewed_cdf_round_trip_disabled_update() {
@@ -940,6 +947,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Opposite skew — encoding the low-probability symbol repeatedly
     /// stresses the carry path because each `range - prev` add is
     /// large.
@@ -960,6 +968,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Pseudo-random symbol sequence with a longer N=8 CDF and §8.3
     /// adaptation.
     #[test]
@@ -989,6 +998,7 @@ mod tests {
         assert_eq!(enc_cdf, dec_cdf);
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_bool` mixed with `write_symbol` on the same writer.
     #[test]
     fn mixed_bool_and_symbol_round_trip() {
@@ -1016,6 +1026,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Empty encode — `finish()` on a fresh writer must still produce
     /// a buffer the decoder can wrap (with no symbols read).
     #[test]
@@ -1025,6 +1036,7 @@ mod tests {
         let _ = SymbolDecoder::init_symbol(&bytes, bytes.len(), true);
     }
 
+    #[cfg(feature = "decoder")]
     /// All-ones boolean stream.
     #[test]
     fn all_ones_bool_stream_round_trip() {
@@ -1040,6 +1052,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// All-zeros boolean stream.
     #[test]
     fn all_zeros_bool_stream_round_trip() {
@@ -1060,6 +1073,7 @@ mod tests {
     // composition-wrapper round-trips through the decoder side.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `write_literal(n, v)` round-trips through §8.2.5 `read_literal(n)`
     /// for a representative set of widths covering 1 through 16 bits.
     #[test]
@@ -1090,6 +1104,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_literal(0, 0)` writes no bits; the decoder's `read_literal(0)`
     /// also consumes no bits, so the writer's state is unchanged.
     #[test]
@@ -1101,6 +1116,7 @@ mod tests {
         assert_eq!(d.read_literal(0).unwrap(), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// Several `write_literal` calls back-to-back on the same writer
     /// must read back in order as separate values.
     #[test]
@@ -1116,6 +1132,7 @@ mod tests {
         assert_eq!(d.read_literal(8).unwrap(), 0xAB);
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_ns(n, v)` round-trips through §4.10.10 `NS(n)` for every
     /// representable value at a range of `n`s covering the low / power-
     /// of-two / non-power-of-two cases the §5.9 subexp wrappers hit.
@@ -1136,6 +1153,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_ns(1, 0)` is a no-op (the decoder's `L(0)` returns 0
     /// without consuming any bits).
     #[test]
@@ -1147,6 +1165,7 @@ mod tests {
         assert_eq!(d.read_ns(1).unwrap(), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_subexp_bool(numSyms, k, v)` round-trips through §5.9.28
     /// `decode_subexp_bool` for a representative numSyms × k × value
     /// grid. Values are sampled rather than exhaustive to keep the test
@@ -1183,6 +1202,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Several subexp values back-to-back on the same writer.
     #[test]
     fn write_subexp_bool_concatenated_round_trip() {
@@ -1224,6 +1244,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `write_signed_subexp_with_ref_bool` round-trips against
     /// `decode_signed_subexp_with_ref_bool` across the §5.11.58
     /// Wiener-tap / sgr-xqd ranges, references, and k values.
@@ -1259,6 +1280,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.2.6 post-renormalisation `32768 ≤ range ≤ 65535` invariant
     /// holds across a representative mixed bool / multi-symbol encode.
     /// The encoder's `range` field is private, so we exercise the

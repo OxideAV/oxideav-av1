@@ -193,15 +193,19 @@ impl<'a, S: Sample> CdefSrc<'a, S> {
 // §7.15.1 top-level driver. av1-spec p.319 lines 17601-17614.
 // =====================================================================
 
+#[cfg(feature = "decoder")]
 /// `Num_4x4_Blocks_Wide[BLOCK_8X8] = 2` per §3 (av1-spec p.20). The
 /// §7.15.1 walk steps the `(r, c)` cursor by this stride.
 const STEP_4: u32 = 2;
+#[cfg(feature = "decoder")]
 /// `Num_4x4_Blocks_Wide[BLOCK_64X64] = 16` per §3. The §7.15.1
 /// `baseR/baseC = r & cdefMask4` anchors are snapped to this stride.
 const CDEF_SIZE_4: u32 = 16;
+#[cfg(feature = "decoder")]
 /// `~(cdefSize4 - 1)` per §7.15.1.
 const CDEF_MASK_4: u32 = !(CDEF_SIZE_4 - 1);
 
+#[cfg(feature = "decoder")]
 /// §7.15 top-level driver — av1-spec p.319 lines 17601-17614.
 ///
 /// Walks the frame in 8×8 luma blocks (2 × 2 of `MI_SIZE = 4` cells),
@@ -235,6 +239,7 @@ pub fn cdef_frame<S: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — [`cdef_frame`] in place: `planes` holds the §7.14 output
 /// (`CurrFrame`) and receives `CdefFrame`, one 64-luma-row band at a
 /// time, with a rolling window of the UNFILTERED source rows the
@@ -260,6 +265,7 @@ pub fn cdef_frame_in_place<S: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r481 — [`cdef_frame_in_place`] one 64-luma-row band at a time:
 /// the rolling window of UNFILTERED rows the next band's taps read
 /// lives here between calls. Bands must be filtered in order, each
@@ -273,16 +279,21 @@ pub(crate) struct CdefInPlace<S: Sample = i32> {
     win_rows: Vec<(usize, usize)>,
 }
 
+#[cfg(feature = "decoder")]
 impl<S: Sample> CdefInPlace<S> {
+    #[cfg(feature = "decoder")]
     /// Band height in mi rows (64 luma rows, the §7.15 filter-block
     /// row).
     pub(crate) const BAND_MI: u32 = 16;
+    #[cfg(feature = "decoder")]
     const HALO: usize = 2;
 
+    #[cfg(feature = "decoder")]
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
+    #[cfg(feature = "decoder")]
     /// Filter the mi rows `[ band_r, band_r1 )` in place.
     pub(crate) fn band(
         &mut self,
@@ -351,6 +362,7 @@ impl<S: Sample> CdefInPlace<S> {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — the §7.15.1 block loop over the mi rows `[ r0, r1 )` from
 /// source windows (`srcs[ plane ]`, each covering the band ± 2 rows
 /// of the UNFILTERED plane) into `dst_planes` (whole planes, or the
@@ -396,6 +408,7 @@ pub(crate) fn cdef_band_in_place<S: Sample>(
 // §7.15.1 CDEF block process. av1-spec p.319-321 lines 17621-17704.
 // =====================================================================
 
+#[cfg(feature = "decoder")]
 /// §7.15.1 per-8×8 CDEF block driver — av1-spec p.319-321.
 ///
 /// First copies the 8×8 luma block (and its sub-sampled chroma 8×8
@@ -568,6 +581,7 @@ pub(crate) fn cdef_block_dir_src<S: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// §7.15.1 copy-loop helper — av1-spec p.319 lines 17631-17651.
 /// Copies the 8×8 (post-subsampling) block from `src_planes[plane]`
 /// into `dst_planes[plane]`.
@@ -1486,6 +1500,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn cdef_block_with_idx_neg1_only_copies() {
         // `idx == -1` → driver copies CurrFrame ↦ CdefFrame and returns.
@@ -1539,6 +1554,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn cdef_block_with_skip_only_copies() {
         // All four 4×4 cells skip ⇒ driver copies and returns (no
@@ -1642,6 +1658,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn cdef_frame_driver_walks_every_8x8_anchor() {
         // 32×32 frame ⇒ 8×8 grid = 4×4 anchors. With `cdef_idx == -1`
@@ -1679,6 +1696,7 @@ mod tests {
         assert_eq!(dst.samples, src_samples, "driver must copy every 8x8 cell");
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn cdef_frame_chroma_copy_respects_subsampling() {
         // 16×16 luma ⇒ 8×8 chroma at 4:2:0. Driver must copy chroma

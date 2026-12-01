@@ -144,6 +144,7 @@ pub const EIGHTTAP: u8 = 0;
 pub const EIGHTTAP_SMOOTH: u8 = 1;
 /// `EIGHTTAP_SHARP = 2`.
 pub const EIGHTTAP_SHARP: u8 = 2;
+#[cfg(feature = "decoder")]
 /// `BILINEAR = 3`.
 pub const BILINEAR: u8 = 3;
 /// Sentinel `4` — the 4-tap small-block version of `EIGHTTAP` /
@@ -2844,6 +2845,7 @@ pub const COMPOUND_DIFFWTD: u8 = 1;
 /// `COMPOUND_AVERAGE = 2` (av1-spec p.185 table) — the plain mean
 /// compound mode (no mask; folded into §7.11.3.1).
 pub const COMPOUND_AVERAGE: u8 = 2;
+#[cfg(feature = "encoder")]
 /// `COMPOUND_INTRA = 3` (av1-spec p.185 table) — the inter-intra
 /// blended compound mode driven by §7.11.3.13.
 pub const COMPOUND_INTRA: u8 = 3;
@@ -6370,6 +6372,7 @@ pub fn reconstruct_inter_intra_block(
     Ok(())
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.33 task-dispatcher → inter-intra reconstruction bridge — threads
 /// the [`crate::cdf::PartitionWalker::compute_prediction`] dispatcher's
 /// emitted inter-intra task list into the shared
@@ -6493,6 +6496,7 @@ pub fn reconstruct_inter_intra_from_dispatch(
 // >> subY` and the block origin `(baseX, baseY)` — exactly the
 // `reconstruct_inter_block` write region.
 
+#[cfg(feature = "decoder")]
 /// Per-plane §7.11.3.3 reference state a [`crate::PartitionWalker`]
 /// bridge needs to drive one inter-intra block's pixel reconstruction
 /// against its own tracked `CurrFrame[plane]` buffers.
@@ -8325,6 +8329,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.4 small-block remap per av1-spec p.262.
     #[test]
     fn select_interp_filter_small_block_remap() {
@@ -11076,6 +11081,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.33 `predict()` frame-level walk — drives a small decoded
     /// mode-info grid of mixed leaves through
     /// [`reconstruct_inter_frame`] and proves the §7.11.3 per-plane
@@ -13307,6 +13313,7 @@ mod tests {
             .expect("overhanging compound write clips instead of erroring");
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.33 frame walk — a grid carrying one `COMPOUND_AVERAGE` and
     /// one `COMPOUND_DISTANCE` compound leaf must dispatch each through
     /// [`reconstruct_inter_block_compound`] identically to a direct
@@ -17495,6 +17502,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r301 §5.11.33 task-dispatcher → reconstruction bridge: a dispatcher
     /// readout (`is_inter_intra == true`, one intra-half task per plane)
     /// threaded through [`reconstruct_inter_intra_from_dispatch`] must drive
@@ -17625,6 +17633,7 @@ mod tests {
         assert_ne!(bridged, seed, "the inter-intra blend must modify the plane");
     }
 
+    #[cfg(feature = "decoder")]
     /// r301 dispatch-bridge guards: a non-inter-intra readout, a plane
     /// coverage shorter than the supplied planes, and a readout whose
     /// intra-half mode disagrees with the leaf's `interintra_mode` are all

@@ -16,6 +16,8 @@
 //!   * the public `decode_av1` surfaces the same frames as
 //!     `Frame::Spec` (the encoder-mirror path must never claim these
 //!     conformant streams).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::{Frame, decode_av1_spec};
 use oxideav_av1::encoder::{KEY_FRAME_MAX_DIM, Yuv420Frame, encode_key_frame_yuv420_with_q};

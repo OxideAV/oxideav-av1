@@ -11,13 +11,22 @@
 //! same under both settings.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.30, §7.18.3, §7.20, §7.21.
+#![cfg(feature = "decoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::decoder::{SpecDecodeSession, decode_av1_spec};
+#[cfg(feature = "encoder")]
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_extras_tuned};
+#[cfg(feature = "registry")]
 use oxideav_av1::registry::make_decoder;
+#[cfg(feature = "registry")]
 use oxideav_core::{CodecParameters, ExecutionContext, Frame, Packet, TimeBase};
 use std::process::Command;
 
+#[cfg(feature = "encoder")]
 /// Smooth moving base plus white noise re-rolled per frame — the
 /// content the encoder's §5.9.30 election codes as denoised frames
 /// with a grain parameter set.
@@ -49,6 +58,7 @@ fn noisy_frame(w: u32, h: u32, t: usize, amp: i32) -> Yuv420Frame {
     f
 }
 
+#[cfg(feature = "encoder")]
 fn encode(frames: &[Yuv420Frame], q: u8) -> oxideav_av1::encoder::TunedGop {
     encode_gop_yuv420_with_q_seg_extras_tuned(
         frames,
@@ -62,8 +72,10 @@ fn encode(frames: &[Yuv420Frame], q: u8) -> oxideav_av1::encoder::TunedGop {
     .expect("gop encode")
 }
 
+#[cfg(feature = "encoder")]
 type Planes = Vec<Vec<u8>>;
 
+#[cfg(feature = "encoder")]
 fn session_decode(ivf: &[u8], grain: bool, threads: usize) -> Vec<Planes> {
     let mut session = SpecDecodeSession::new();
     assert!(session.film_grain(), "the default is the conformant output");
@@ -78,6 +90,8 @@ fn session_decode(ivf: &[u8], grain: bool, threads: usize) -> Vec<Planes> {
         .collect()
 }
 
+#[cfg(feature = "encoder")]
+#[cfg(feature = "registry")]
 fn registry_decode(units: &[Vec<u8>], option: Option<&str>, threads: usize) -> Vec<Planes> {
     let mut params = CodecParameters::video("av1".into());
     if let Some(v) = option {
@@ -104,6 +118,8 @@ fn registry_decode(units: &[Vec<u8>], option: Option<&str>, threads: usize) -> V
     out
 }
 
+#[cfg(feature = "encoder")]
+#[cfg(feature = "registry")]
 /// A black-box decoder's output with its grain switch off (`None`
 /// when no such binary is installed).
 fn black_box_without_grain(ivf: &[u8]) -> Option<Vec<u8>> {
@@ -136,6 +152,8 @@ fn black_box_without_grain(ivf: &[u8]) -> Option<Vec<u8>> {
     out
 }
 
+#[cfg(feature = "encoder")]
+#[cfg(feature = "registry")]
 #[test]
 fn opt_out_outputs_the_pre_grain_reconstruction() {
     let frames: Vec<Yuv420Frame> = (0..4).map(|t| noisy_frame(128, 96, t, 6)).collect();
@@ -196,6 +214,7 @@ fn opt_out_outputs_the_pre_grain_reconstruction() {
     }
 }
 
+#[cfg(feature = "encoder")]
 #[test]
 fn a_stream_without_grain_decodes_the_same_under_both_settings() {
     let frames: Vec<Yuv420Frame> = (0..3).map(|t| noisy_frame(64, 64, t, 0)).collect();
@@ -206,6 +225,7 @@ fn a_stream_without_grain_decodes_the_same_under_both_settings() {
     assert!(on == off);
 }
 
+#[cfg(feature = "registry")]
 #[test]
 fn the_registry_option_rejects_unknown_values() {
     let mut params = CodecParameters::video("av1".into());

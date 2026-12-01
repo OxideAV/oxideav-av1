@@ -5,6 +5,8 @@
 //! 24-tap ring; white grain keeps the r441/r444 shape.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.30, §7.18.3.3.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{

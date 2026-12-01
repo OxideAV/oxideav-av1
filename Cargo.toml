@@ -16,5 +16,33 @@ homepage = "https://github.com/OxideAV/oxideav-av1"
 keywords = ["multimedia", "video", "av1", "codec", "pure-rust"]
 categories = ["multimedia::encoding", "multimedia::video"]
 
+[features]
+default = ["decoder", "encoder", "registry"]
+# The decode half: OBU / header parsing, the §5.11 syntax walk, the
+# reconstruction + post-filter chain, `decode_av1*`.
+decoder = []
+# The encode half: the still / key-frame / GOP encoders and their
+# bitstream writers, `encode_av1`, `encoder::*`.
+encoder = []
+# `oxideav-core` integration: the `registry` module, `register` and the
+# `register!` entry. Registers whichever of the two halves is compiled.
+# Without it the crate has no dependency at all.
+registry = ["dep:oxideav-core"]
+
 [dependencies]
-oxideav-core = "0.1"
+oxideav-core = { version = "0.1", optional = true }
+
+# The examples are measurement harnesses over one half (or both) of the
+# crate; each names the features it needs so `cargo test` / `cargo
+# build --examples` pass under any feature selection.
+[[example]]
+name = "decode_bench"
+required-features = ["decoder", "registry"]
+
+[[example]]
+name = "encode_bench"
+required-features = ["encoder"]
+
+[[example]]
+name = "gop_bench"
+required-features = ["decoder", "encoder"]

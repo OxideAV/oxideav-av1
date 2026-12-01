@@ -13,6 +13,8 @@
 //! aggregate deltas on stderr, and the gm-on IVF + display-order
 //! recon YUV of every config for external black-box decoder
 //! validation.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

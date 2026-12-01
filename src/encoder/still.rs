@@ -463,9 +463,11 @@ pub fn encode_still_yuv420(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::decoder::decode_av1_spec;
     use crate::encoder::yuv_frame::ChromaFormat;
 
+    #[cfg(feature = "decoder")]
     fn textured(width: u32, height: u32, bit_depth: u8, format: ChromaFormat) -> YuvFrame {
         let mut f = YuvFrame::filled(width, height, bit_depth, format, 0);
         let max = (1u32 << bit_depth) - 1;
@@ -485,6 +487,7 @@ mod tests {
         f
     }
 
+    #[cfg(feature = "decoder")]
     fn assert_decodes_to_recon(still: &EncodedStill, bit_depth: u8) {
         let frames = decode_av1_spec(&still.ivf_bytes).expect("still decodes");
         assert_eq!(frames.len(), 1);
@@ -530,6 +533,7 @@ mod tests {
         assert_eq!(quality_to_base_q_idx(200), 0);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn reduced_still_round_trips_every_format_pairing() {
         for &(bd, fmt) in &[
@@ -555,6 +559,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn lossless_still_reproduces_the_input() {
         let input = textured(40, 24, 8, ChromaFormat::Yuv420);
@@ -566,6 +571,7 @@ mod tests {
         assert_decodes_to_recon(&still, 8);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn full_header_still_and_options_round_trip() {
         let input = textured(64, 32, 8, ChromaFormat::Yuv420);
@@ -605,6 +611,7 @@ mod tests {
         assert_decodes_to_recon(&s2, 8);
     }
 
+    #[cfg(feature = "decoder")]
     /// r460 — any extent: non-multiple-of-8 / tiny pictures code
     /// their true `frame_size` (padded to the mi grid internally),
     /// decode to the cropped reconstruction, and reproduce the input
@@ -651,6 +658,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r460 — the threaded tile search is bit-identical to the
     /// sequential walk of the same layout.
     #[test]
@@ -704,6 +712,7 @@ mod tests {
         assert_eq!(still.seq.operating_points[0].seq_level_idx, 16);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn tiled_still_round_trips() {
         let input = textured(256, 128, 8, ChromaFormat::Yuv420);

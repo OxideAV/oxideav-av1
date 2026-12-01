@@ -23,6 +23,8 @@
 //! matrix — per-config bytes under the three variants, a CSV
 //! (`seg_ab.csv`), aggregate deltas on stderr, and the default-tuning
 //! IVF of every config for external black-box decoder validation.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

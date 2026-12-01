@@ -55,21 +55,21 @@ use crate::cdf::{
     COMPOUND_TYPES, COMPOUND_WEDGE, CompoundTypeReadout, DC_PRED, DELTA_LF_SMALL, DELTA_Q_SMALL,
     DRL_MODE_CONTEXTS, EIGHTTAP, FRAME_LF_COUNT, FindMvStackResult, GM_TYPE_TRANSLATION,
     INTERINTRA_MODES, INTERP_FILTER_NONE, INTERP_FILTERS, INTRA_FILTER_MODES, INTRA_MODE_CONTEXTS,
-    INTRA_MODES, INTRABC_DELAY_PIXELS, IS_INTER_CONTEXTS, InterIntraReadout,
-    InterpolationFilterReadout, MAX_ANGLE_DELTA, MAX_REF_MV_STACK_SIZE, MAX_SEGMENTS, MI_SIZE,
-    MODE_GLOBAL_GLOBALMV, MODE_GLOBALMV, MODE_NEAR_NEARMV, MODE_NEAR_NEWMV, MODE_NEAREST_NEARESTMV,
-    MODE_NEARESTMV, MODE_NEARMV, MODE_NEW_NEARMV, MODE_NEW_NEWMV, MODE_NEWMV, MOTION_MODE_OBMC,
-    MOTION_MODE_SIMPLE, MOTION_MODE_WARPED_CAUSAL, MOTION_MODES, MV_CLASS_0, MV_CLASSES, MV_COMPS,
-    MV_CONTEXTS, MV_INTRABC_CONTEXT, MV_JOINT_HNZVNZ, MV_JOINT_HNZVZ, MV_JOINT_HZVNZ,
-    MV_JOINT_ZERO, NEW_MV_CONTEXTS, NUM_4X4_BLOCKS_HIGH, NUM_4X4_BLOCKS_WIDE,
-    PALETTE_BLOCK_SIZE_CONTEXTS, PALETTE_COLORS, PalettePlane, PartitionWalker, REF_MV_CONTEXTS,
-    SEGMENT_ID_CONTEXTS, SEGMENT_ID_PREDICTED_CONTEXTS, SKIP_CONTEXTS, SKIP_MODE_CONTEXTS,
-    SWITCHABLE, TileCdfContext, UV_INTRA_MODES_CFL_ALLOWED, UV_INTRA_MODES_CFL_NOT_ALLOWED,
-    WEDGE_TYPES, ZERO_MV_CONTEXTS, block_height, block_width, ceil_log2_av1, cfl_alpha_u_ctx,
-    cfl_alpha_v_ctx, comp_group_idx_ctx, comp_mode_ctx, comp_ref_type_ctx, compound_idx_ctx,
-    compound_mode_ctx, count_refs, interintra_ctx, interp_filter_ctx, is_directional,
-    is_samedir_ref_pair, mi_height_log2, mi_width_log2, neg_interleave, palette_uv_mode_ctx,
-    palette_y_mode_ctx, ref_count_ctx, wedge_bits,
+    INTRA_MODES, IS_INTER_CONTEXTS, InterIntraReadout, InterpolationFilterReadout, MAX_ANGLE_DELTA,
+    MAX_REF_MV_STACK_SIZE, MAX_SEGMENTS, MODE_GLOBAL_GLOBALMV, MODE_GLOBALMV, MODE_NEAR_NEARMV,
+    MODE_NEAR_NEWMV, MODE_NEAREST_NEARESTMV, MODE_NEARESTMV, MODE_NEARMV, MODE_NEW_NEARMV,
+    MODE_NEW_NEWMV, MODE_NEWMV, MOTION_MODE_OBMC, MOTION_MODE_SIMPLE, MOTION_MODE_WARPED_CAUSAL,
+    MOTION_MODES, MV_CLASS_0, MV_CLASSES, MV_COMPS, MV_CONTEXTS, MV_INTRABC_CONTEXT,
+    MV_JOINT_HNZVNZ, MV_JOINT_HNZVZ, MV_JOINT_HZVNZ, MV_JOINT_ZERO, NEW_MV_CONTEXTS,
+    NUM_4X4_BLOCKS_HIGH, NUM_4X4_BLOCKS_WIDE, PALETTE_BLOCK_SIZE_CONTEXTS, PALETTE_COLORS,
+    PalettePlane, PartitionWalker, REF_MV_CONTEXTS, SEGMENT_ID_CONTEXTS,
+    SEGMENT_ID_PREDICTED_CONTEXTS, SKIP_CONTEXTS, SKIP_MODE_CONTEXTS, SWITCHABLE, TileCdfContext,
+    UV_INTRA_MODES_CFL_ALLOWED, UV_INTRA_MODES_CFL_NOT_ALLOWED, WEDGE_TYPES, ZERO_MV_CONTEXTS,
+    block_height, block_width, ceil_log2_av1, cfl_alpha_u_ctx, cfl_alpha_v_ctx, comp_group_idx_ctx,
+    comp_mode_ctx, comp_ref_type_ctx, compound_idx_ctx, compound_mode_ctx, count_refs,
+    interintra_ctx, interp_filter_ctx, is_directional, is_samedir_ref_pair, mi_height_log2,
+    mi_width_log2, neg_interleave, palette_uv_mode_ctx, palette_y_mode_ctx, ref_count_ctx,
+    wedge_bits,
 };
 use crate::encoder::symbol_writer::SymbolWriter;
 
@@ -5655,94 +5655,7 @@ pub fn assign_mv_pred_mv(
     Ok(mv_stack.ref_stack_mv[pos as usize][ref_list as usize])
 }
 
-/// `PredMv[ 0 ]` derivation per the §5.11.26 `assign_mv`
-/// **intra-block-copy** arm (av1-spec p.77-78) — the predictor the
-/// §5.11.7 `intra_frame_mode_info( )` `use_intrabc` path feeds to
-/// `read_mv( 0 )`. On this arm `compMode` is forced to `NEWMV`, so an
-/// MV difference is *always* coded: the caller passes the returned
-/// predictor to [`write_read_mv`] with `use_intrabc = true` (selecting
-/// `MvCtx = MV_INTRABC_CONTEXT`), `force_integer_mv = true` and
-/// `allow_high_precision_mv = false` (intra block copy is
-/// integer-only per §5.11.32).
-///
-/// Spec body (av1-spec p.77-78, the `if ( use_intrabc )` arm of
-/// `assign_mv`):
-/// ```text
-///   PredMv[ 0 ] = RefStackMv[ 0 ][ 0 ]
-///   if ( PredMv[ 0 ][ 0 ] == 0 && PredMv[ 0 ][ 1 ] == 0 ) {
-///       PredMv[ 0 ] = RefStackMv[ 1 ][ 0 ]
-///   }
-///   if ( PredMv[ 0 ][ 0 ] == 0 && PredMv[ 0 ][ 1 ] == 0 ) {
-///       sbSize = use_128x128_superblock ? BLOCK_128X128 : BLOCK_64X64
-///       sbSize4 = Num_4x4_Blocks_High[ sbSize ]
-///       if ( MiRow - sbSize4 < MiRowStart ) {
-///           PredMv[ 0 ][ 0 ] = 0
-///           PredMv[ 0 ][ 1 ] = -(sbSize4 * MI_SIZE + INTRABC_DELAY_PIXELS) * 8
-///       } else {
-///           PredMv[ 0 ][ 0 ] = -(sbSize4 * MI_SIZE * 8)
-///           PredMv[ 0 ][ 1 ] = 0
-///       }
-///   }
-/// ```
-///
-/// Unlike the inter arm ([`assign_mv_pred_mv`]), no `NumMvFound` bound
-/// applies to the two `RefStackMv` reads: the §7.10.2.12 extra-search
-/// single-prediction tail pads `RefStackMv[ idx ][ 0 ]` for `idx <
-/// 2` with `GlobalMvs[ 0 ]` **without** incrementing `NumMvFound`
-/// ("for single prediction, NumMvFound is not incremented by the
-/// addition of global motion candidates"), so both slots are always
-/// written before `assign_mv` reads them — and on an intra-block-copy
-/// block `GlobalMvs[ 0 ]` is the zero vector (§7.10.2.1: `ref ==
-/// INTRA_FRAME ⇒ mv = 0`), which is exactly what the zero-fallback
-/// chain absorbs.
-///
-/// The zero-MV fallback points at the most recent column of
-/// already-reconstructed superblocks: one superblock up
-/// (`-(sbSize4 * MI_SIZE * 8)` in row component) when the block is not
-/// in the tile's top superblock row, else `sbSize4 * MI_SIZE +
-/// INTRABC_DELAY_PIXELS` luma samples to the left (the §3
-/// `INTRABC_DELAY_PIXELS = 256` wave-front delay) in column component.
-/// Components are `[ row, col ]` in 1/8-luma-sample units throughout
-/// (`Mv[ ][ 0 ]` = vertical, `Mv[ ][ 1 ]` = horizontal).
-///
-/// `mi_row` / `mi_row_start` are the block's mode-info row and the
-/// enclosing tile's `MiRowStart` (§6.10.4). A `mi_row < mi_row_start`
-/// pair is rejected as a caller bug (`Err(PartitionWalkOutOfRange)`)
-/// — a block cannot sit above its own tile.
-pub fn assign_mv_pred_mv_intrabc(
-    mv_stack: &FindMvStackResult,
-    use_128x128_superblock: bool,
-    mi_row: u32,
-    mi_row_start: u32,
-) -> Result<[i32; 2], Error> {
-    if mi_row < mi_row_start {
-        return Err(Error::PartitionWalkOutOfRange);
-    }
-    let mut pred_mv = mv_stack.ref_stack_mv[0][0];
-    if pred_mv == [0, 0] {
-        pred_mv = mv_stack.ref_stack_mv[1][0];
-    }
-    if pred_mv == [0, 0] {
-        let sb_size = if use_128x128_superblock {
-            BLOCK_128X128
-        } else {
-            BLOCK_64X64
-        };
-        let sb_size4 = NUM_4X4_BLOCKS_HIGH[sb_size] as u32;
-        // `MiRow - sbSize4 < MiRowStart` on spec (unbounded) integers —
-        // rearranged as `MiRow < MiRowStart + sbSize4` so the unsigned
-        // subtraction cannot wrap.
-        if mi_row < mi_row_start + sb_size4 {
-            pred_mv = [
-                0,
-                -((sb_size4 as i32 * MI_SIZE as i32 + INTRABC_DELAY_PIXELS as i32) * 8),
-            ];
-        } else {
-            pred_mv = [-(sb_size4 as i32 * MI_SIZE as i32 * 8), 0];
-        }
-    }
-    Ok(pred_mv)
-}
+pub use crate::cdf::assign_mv_pred_mv_intrabc;
 
 /// `use_intrabc` S() inverse per §5.11.7 (av1-spec p.65) — r279. The
 /// exact encode-side twin of
@@ -7296,6 +7209,7 @@ mod tests {
         PartitionWalker, TileGeometry, V_PRED, cfl_allowed_for_uv_mode, comp_mode_ctx,
         intra_mode_ctx, is_inter_ctx, size_group, skip_ctx, skip_mode_ctx,
     };
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
     /// Local cast helper — `DC_PRED` / `V_PRED` / etc. are exposed as
@@ -7304,6 +7218,7 @@ mod tests {
     const DC_PRED_U8: u8 = DC_PRED as u8;
     const V_PRED_U8: u8 = V_PRED as u8;
 
+    #[cfg(feature = "decoder")]
     /// Build a fresh 32×32 mi walker + default CDFs (the same fixture
     /// shape `decode_intra_block_mode_info_*` tests use).
     fn fresh_walker_and_cdfs() -> (PartitionWalker, TileCdfContext) {
@@ -7322,6 +7237,7 @@ mod tests {
     // §5.11.11 read_skip — write_skip round-trips through decode_skip.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `seg_skip_active = true` arm: no bits written, no bits read,
     /// `skip == 1` on both sides. The decode call also performs no
     /// bitstream read.
@@ -7345,6 +7261,7 @@ mod tests {
         assert_eq!(skip, 1, "§5.11.11 seg short-circuit returns skip = 1");
     }
 
+    #[cfg(feature = "decoder")]
     /// `seg_skip_active = false`, `skip = 0` at the frame origin
     /// (`ctx = 0` since AvailU = AvailL = false). Round-trips through
     /// `decode_skip` with the §8.3 CDF adaptation engaged on both sides.
@@ -7364,6 +7281,7 @@ mod tests {
         assert_eq!(skip, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `seg_skip_active = false`, `skip = 1` at the frame origin.
     #[test]
     fn write_skip_one_round_trip_at_origin() {
@@ -7395,6 +7313,7 @@ mod tests {
     // through decode_intra_frame_y_mode.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `y_mode = DC_PRED` at frame origin: both ctx slots feed
     /// `Intra_Mode_Context[ DC_PRED ]` from the unavailable-neighbour
     /// fallback per §8.3.2. Round-trip through the decoder.
@@ -7423,6 +7342,7 @@ mod tests {
         assert_eq!(y_mode, DC_PRED_U8);
     }
 
+    #[cfg(feature = "decoder")]
     /// `y_mode = V_PRED` (directional, ordinal 1) at frame origin —
     /// exercises a non-DC_PRED leaf and confirms the §8.3 adaptation
     /// stays in lockstep.
@@ -7464,6 +7384,7 @@ mod tests {
     // round-trip through decode_intra_block_mode_info.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `y_mode = DC_PRED` + `uv_mode = DC_PRED` on a `BLOCK_16X16`
     /// block with `lossless = false`, `subsampling = 0/0` → CFL allowed
     /// (max dim 16 ≤ 32). Round-trips through `decode_intra_block_mode_info`
@@ -7524,6 +7445,7 @@ mod tests {
         assert_eq!(info.use_filter_intra, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// Monochrome (`has_chroma = false`): only `write_y_mode` fires;
     /// `decode_intra_block_mode_info` skips the §5.11.22 chroma arm
     /// entirely and consumes only the y_mode bit(s).
@@ -7564,6 +7486,7 @@ mod tests {
     // through decode_intra_segment_id.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `segmentation_enabled = false` arm: no bits written, no bits
     /// read; both sides land on `segment_id = 0`.
     #[test]
@@ -7593,6 +7516,7 @@ mod tests {
         assert_eq!(sid, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `segmentation_enabled = true`, `skip = 1`: the §5.11.9 skip
     /// short-circuit fires on the decoder side (`segment_id = pred`,
     /// no bit read); the writer also emits no bits.
@@ -7624,6 +7548,7 @@ mod tests {
         assert_eq!(sid, 0, "skip arm ⇒ segment_id = pred = 0 at origin");
     }
 
+    #[cfg(feature = "decoder")]
     /// `segmentation_enabled = true`, `skip = 0`: the §5.11.9 `else`
     /// arm reads `diff S()` and reconstructs through `neg_deinterleave`.
     /// At frame origin (`pred = 0`), `neg_deinterleave(diff, 0, max)
@@ -7674,6 +7599,7 @@ mod tests {
     // §5.11.8 intra_segment_id and §5.11.19 inter_segment_id).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `if ( skip )` short-circuit: no `S()` symbol coded
     /// (the writer takes the no-op arm), and the decoder also reads
     /// no symbol (the §5.11.9 skip branch fires before any
@@ -7720,6 +7646,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "no S() read on skip path");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `else` arm at frame origin: `pred = 0` makes
     /// `neg_deinterleave(diff, 0, max) == diff` (the identity), so
     /// `segment_id = 5` encodes as `diff = 5` and the decoder
@@ -7760,6 +7687,7 @@ mod tests {
         assert_eq!(sid, 5);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `else` arm with a non-zero `pred` — covers the upward
     /// bidirectional fan in `neg_interleave`. Stamps the (mi_row=0,
     /// mi_col=0) neighbour by a first encode-then-decode pair at
@@ -7830,6 +7758,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `else` arm with `pred` on the downward bidirectional
     /// fan. Mirror of the upward test with `pred = 5`. Stamps the
     /// (0, 0) neighbour to 5 first, then exercises the second-block
@@ -8006,6 +7935,7 @@ mod tests {
     // syntax layer.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 SegIdPreSkip = false ⇒ `read_skip` first, then
     /// `intra_segment_id`. Then §5.11.22 `y_mode` (which is what
     /// `decode_intra_block_mode_info` reads after the §5.11.7 prefix
@@ -8091,6 +8021,7 @@ mod tests {
     // `UVMode == UV_CFL_PRED` arm). r231.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper that emits the §5.11.7 / §5.11.11 / §5.11.22 prefix at
     /// frame origin + the §5.11.45 alphas, then walks the bitstream
     /// back through the decoder's `decode_intra_block_mode_info` and
@@ -8143,6 +8074,7 @@ mod tests {
         (info.cfl_alpha_u, info.cfl_alpha_v)
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn write_cfl_alphas_round_trip_pos_pos() {
         let (au, av) = round_trip_cfl_alphas(1, 1);
@@ -8150,6 +8082,7 @@ mod tests {
         assert_eq!(av, Some(1));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn write_cfl_alphas_round_trip_neg_neg() {
         let (au, av) = round_trip_cfl_alphas(-3, -7);
@@ -8157,6 +8090,7 @@ mod tests {
         assert_eq!(av, Some(-7));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn write_cfl_alphas_round_trip_zero_u_pos_v() {
         // signU = ZERO: only V's magnitude is written; U's value
@@ -8166,6 +8100,7 @@ mod tests {
         assert_eq!(av, Some(4));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn write_cfl_alphas_round_trip_neg_u_zero_v() {
         let (au, av) = round_trip_cfl_alphas(-2, 0);
@@ -8173,6 +8108,7 @@ mod tests {
         assert_eq!(av, Some(0));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn write_cfl_alphas_round_trip_max_magnitudes() {
         // |alpha| = 16 corresponds to cfl_alpha_u = 15 (the max raw
@@ -8209,6 +8145,7 @@ mod tests {
     // round-trips plus the §8.3.2 ctx coverage.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 1: `skip_mode == 1` ⇒ `is_inter = 1`, no bits
     /// written. Mirrors `decode_is_inter_skip_mode_short_circuit_no_symbol_read`.
     #[test]
@@ -8245,6 +8182,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 2 (intra-routing branch): SEG_LVL_REF_FRAME
     /// active and FeatureData == INTRA_FRAME (caller encodes as
     /// `seg_ref_frame_is_inter = false`) ⇒ `is_inter = 0`, no bits.
@@ -8279,6 +8217,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 2 (inter-routing branch): SEG_LVL_REF_FRAME
     /// active and FeatureData != INTRA_FRAME (caller encodes as
     /// `seg_ref_frame_is_inter = true`) ⇒ `is_inter = 1`, no bits.
@@ -8313,6 +8252,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 3: SEG_LVL_GLOBALMV active (with Arms 1 / 2 false)
     /// ⇒ `is_inter = 1`, no bits.
     #[test]
@@ -8343,6 +8283,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 4 (fall-through `S()`): all three short-circuit
     /// arms false, `is_inter = 0` at the frame origin. The §8.3.2 ctx
     /// at `(mi_row = 0, mi_col = 0)` is `is_inter_ctx(None, None) = 0`
@@ -8374,6 +8315,7 @@ mod tests {
         assert_eq!(is_inter, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 4: `is_inter = 1` at the frame origin (same ctx as
     /// above). Round-trip through the decoder.
     #[test]
@@ -8402,6 +8344,7 @@ mod tests {
         assert_eq!(is_inter, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 4 §8.3.2 ctx coverage at frame origin: walk every
     /// `(above_intra, left_intra)` combination [`is_inter_ctx`]
     /// distinguishes for `(None, None)` — i.e. both unavailable at the
@@ -8587,6 +8530,7 @@ mod tests {
     // round-trips plus exhaustive §8.3.2 ctx coverage.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 `seg_skip_mode_off = true` arm — collapsed
     /// `SEG_LVL_SKIP || SEG_LVL_REF_FRAME || SEG_LVL_GLOBALMV` —
     /// forces `skip_mode = 0` with no bits emitted. The decoder side
@@ -8616,6 +8560,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 `!skip_mode_present` arm — the §5.9.21 frame-header
     /// scalar is false ⇒ `skip_mode = 0`, no bits emitted.
     #[test]
@@ -8636,6 +8581,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 small-block short-circuit: `Block_Width[ MiSize ] < 8`
     /// on `BLOCK_4X8` (width 4, height 8) ⇒ `skip_mode = 0`, no bits.
     #[test]
@@ -8656,6 +8602,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 small-block short-circuit: `Block_Height[ MiSize ] < 8`
     /// on `BLOCK_8X4` (width 8, height 4) ⇒ `skip_mode = 0`, no bits.
     #[test]
@@ -8676,6 +8623,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 small-block short-circuit: both dimensions < 8 on
     /// `BLOCK_4X4` ⇒ `skip_mode = 0`, no bits.
     #[test]
@@ -8696,6 +8644,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 fall-through `S()` arm: `skip_mode = 0` at the frame
     /// origin (both neighbours unavailable ⇒ §8.3.2 ctx = 0).
     /// Round-trip through `decode_skip_mode` with §8.3 CDF adaptation
@@ -8717,6 +8666,7 @@ mod tests {
         assert_eq!(skip_mode, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 fall-through `S()` arm: `skip_mode = 1` at the frame
     /// origin (same ctx). Round-trip through the decoder.
     #[test]
@@ -8871,6 +8821,7 @@ mod tests {
     /// quantiser path.
     const LOSSLESS_ALL_FALSE: [bool; MAX_SEGMENTS] = [false; MAX_SEGMENTS];
 
+    #[cfg(feature = "decoder")]
     /// Helper — pad an empty payload (the no-S() arms) so
     /// `SymbolDecoder::init_symbol` accepts the buffer. Matches the
     /// pattern in the `write_skip_seg_short_circuit` /
@@ -8879,6 +8830,7 @@ mod tests {
         if bytes.is_empty() { vec![0u8] } else { bytes }
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 1: `!segmentation_enabled` — no bits written, no bits read,
     /// `segment_id == 0` on both sides.
     #[test]
@@ -8931,6 +8883,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "no S() read on disabled arm");
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 2: `!segmentation_update_map` — no bits; `segment_id ==
     /// predicted_segment_id` on both sides.
     #[test]
@@ -8982,6 +8935,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "no S() read on !update_map arm");
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 3: `pre_skip && !seg_id_pre_skip` early-exit — no bits;
     /// `segment_id == 0` on both sides.
     #[test]
@@ -9037,6 +8991,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 4 (`!pre_skip && skip`): the inner `read_segment_id()`
     /// fires with `skip = 1`, which §5.11.9 short-circuits to
     /// `segment_id = pred` (no S() coded). Round-trip across the
@@ -9097,6 +9052,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 5 with `seg_id_predicted == 1` — emits exactly one S()
     /// (`seg_id_predicted` against `TileSegmentIdPredictedCdf`); the
     /// id itself is the adopted `predicted_segment_id`, no further
@@ -9156,6 +9112,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 5 with `seg_id_predicted == 0` — emits two S() values:
     /// `seg_id_predicted = 0` against `TileSegmentIdPredictedCdf` then
     /// the §5.11.9 `S()` against `TileSegmentIdCdf` for the literal
@@ -9214,6 +9171,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm 6 (`segmentation_temporal_update == 0`, fall-through) —
     /// single §5.11.9 S() for the literal id; no `seg_id_predicted`
     /// symbol. Round-trip across the alphabet at the frame origin.
@@ -9616,6 +9574,7 @@ mod tests {
     // expected per-arm scalars.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Replay the writer's byte run through the same composed
     /// decoder-side call sequence the §5.11.18 spec body specifies, and
     /// return the four decoded scalars `(segment_id_after_post, skip_mode,
@@ -9719,6 +9678,7 @@ mod tests {
         (segment_id, skip_mode, skip, is_inter)
     }
 
+    #[cfg(feature = "decoder")]
     /// `segmentation_enabled = false` short-circuit on every segment_id
     /// arm: pre-skip and post-skip §5.11.19 writes emit no bits;
     /// `skip_mode_present = false` short-circuits §5.11.10 (no bits);
@@ -9793,6 +9753,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `skip_mode == 1` arm: §5.11.10 emits one S(), §5.11.11 `read_skip`
     /// is skipped (skip forced to 1), §5.11.20 `read_is_inter` is forced
     /// to 1 (no bits). The pre-skip segment_id write emits no bits when
@@ -9860,6 +9821,7 @@ mod tests {
         assert_eq!(is_inter, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// `!seg_id_pre_skip` arm: both §5.11.19 calls fire. The post-skip
     /// call services the actual segment_id read (here through the
     /// `segmentation_temporal_update` adopt branch, no inner literal id
@@ -9930,6 +9892,7 @@ mod tests {
         assert_eq!(is_inter, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// SEG_LVL_REF_FRAME active arm: `seg_skip_mode_off = true` forces
     /// skip_mode = 0 (no bits); `seg_skip_active = true` forces
     /// `decode_skip` to short-circuit to skip = 1 (no bits);
@@ -10216,6 +10179,7 @@ mod tests {
         assert_eq!(prefix.is_inter, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// `enable_cdef = true, skip = 0` ⇒ §5.11.18 line 18 emits one
     /// `L(cdef_bits)` literal. Round-trip the dispatcher's full byte
     /// run through the matching decoder-side composed call sequence
@@ -10349,6 +10313,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.18 line 19 active arm: `read_deltas = true`, non-zero
     /// `reduced_delta_q_index` ⇒ `read_delta_qindex` emits one S() +
     /// sign bit. Round-trip and verify the `current_q_index` accumulator
@@ -10449,6 +10414,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.18 line 20 active arm: `read_deltas && delta_lf_present`
     /// ⇒ `read_delta_lf` emits one S() + sign bit per LF lane. Single-LF
     /// path (`delta_lf_multi = false`) ⇒ one lane. Verify decoder side
@@ -10574,6 +10540,7 @@ mod tests {
     // §5.11.56 read_cdef — write_cdef round-trips through decode_cdef.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Each §5.11.56 short-circuit (`skip != 0`, `coded_lossless`,
     /// `!enable_cdef`, `allow_intrabc`) emits no bits and returns
     /// `Ok(None)`. We then confirm the decoder also reads zero bits
@@ -10632,6 +10599,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// First-leaf-in-anchor branch: `cdef_bits = 3` ⇒ `L(3)`
     /// literal. Round-trip a few values through `decode_cdef`.
     #[test]
@@ -10662,6 +10630,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `cdef_bits = 0` ⇒ the §8.2.5 `L(0)` empty literal: `cdef_idx
     /// = 0` only, no bits emitted. The decoder side mirrors via its
     /// `cdef_bits == 0` shortcut.
@@ -10767,6 +10736,7 @@ mod tests {
     // through decode_delta_qindex.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper: round-trip a `(reduced, base_q, delta_q_res)` through
     /// the §5.11.12 writer + decoder pair and return the decoder's
     /// resulting `CurrentQIndex`.
@@ -10810,6 +10780,7 @@ mod tests {
         (q, bytes)
     }
 
+    #[cfg(feature = "decoder")]
     /// Literal branch round-trips: `|reduced| < DELTA_Q_SMALL`. Cover
     /// positive, negative, and zero.
     #[test]
@@ -10827,6 +10798,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Literal branch with `delta_q_res != 0` ⇒ shift before clip.
     #[test]
     fn write_delta_qindex_literal_branch_with_shift() {
@@ -10837,6 +10809,7 @@ mod tests {
         assert_eq!(q, 196, "200 + (-1 << 2)");
     }
 
+    #[cfg(feature = "decoder")]
     /// Escape branch round-trips: `|reduced| >= DELTA_Q_SMALL`. Cover
     /// the boundary value, a mid-range value, and a near-max value.
     #[test]
@@ -10976,6 +10949,7 @@ mod tests {
     // decode_delta_lf.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Single-LF branch (`delta_lf_multi == false`): one iteration,
     /// writes `DeltaLF[0]` only. Round-trip a literal value through
     /// `decode_delta_lf`.
@@ -11023,6 +10997,7 @@ mod tests {
         assert_eq!(&row[1..], &[0; 3]);
     }
 
+    #[cfg(feature = "decoder")]
     /// Multi-LF branch with NumPlanes > 1: four iterations, four
     /// distinct values + signs round-trip.
     #[test]
@@ -11067,6 +11042,7 @@ mod tests {
         assert_eq!(row, [1, -2, 3, -1]);
     }
 
+    #[cfg(feature = "decoder")]
     /// Multi-LF branch with mono_chrome: only first 2 entries
     /// (`FRAME_LF_COUNT - 2 = 2`) read. Entries beyond must be 0.
     #[test]
@@ -11115,6 +11091,7 @@ mod tests {
         assert_eq!(row[3], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// Escape-branch round-trip through the §5.11.13 ladder.
     #[test]
     fn write_delta_lf_escape_branch_round_trip() {
@@ -11324,6 +11301,7 @@ mod tests {
     // `decode_intra_block_mode_info`. r260.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper: emit the §5.11.7 / §5.11.11 / §5.11.22 prefix at
     /// frame origin (`y_mode` and caller-driven `AngleDeltaY` /
     /// `UVMode` / `AngleDeltaUV`; no `UV_CFL_PRED` arm so no
@@ -11453,6 +11431,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.42 round-trip: directional `YMode = V_PRED` with each of
     /// the seven `AngleDeltaY` values; `UVMode = DC_PRED` (non-
     /// directional, so the §5.11.43 reader takes the short-circuit
@@ -11517,6 +11496,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.43 round-trip: directional `YMode = V_PRED` with
     /// `AngleDeltaY = 0`; directional `UVMode = V_PRED` with each of
     /// the seven `AngleDeltaUV` values.
@@ -11534,6 +11514,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.42 + §5.11.43 combined round-trip: both planes
     /// directional with independent non-zero deltas.
     #[test]
@@ -11732,6 +11713,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper: emit the §5.11.7 / §5.11.11 / §5.11.22 prefix at frame
     /// origin with `y_mode = DC_PRED` + `uv_mode = DC_PRED` (no chroma
     /// CFL, no angle-info bits) + the §5.11.24 filter-intra block,
@@ -11804,6 +11786,7 @@ mod tests {
         (info.use_filter_intra, info.filter_intra_mode)
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.24 round-trip: outer gate open, `use_filter_intra = 0`
     /// ⇒ one S() bit + the decoder reconstructs `(Some(0), None)`.
     #[test]
@@ -11813,6 +11796,7 @@ mod tests {
         assert_eq!(mode, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.24 round-trip: outer gate open, `use_filter_intra = 1`
     /// ⇒ the inner S() reads the mode; loop over all five
     /// `INTRA_FILTER_MODES` values.
@@ -11891,6 +11875,7 @@ mod tests {
         assert_eq!(writer.finish().len(), baseline);
     }
 
+    #[cfg(feature = "decoder")]
     /// Non-DC `y_mode` on a gate-open block: luma arm short-circuits
     /// (no `has_palette_y` bit) but chroma arm still fires on
     /// `uv_mode == DC_PRED`.
@@ -12107,6 +12092,7 @@ mod tests {
         PartitionWalker::new(32, 32, geom).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     /// 2-entry palette `[0, 1]` at 8 bit-depth, fresh walker (empty
     /// cache). Mirrors the cdf-side
     /// `read_palette_entries_y_size_2_zero_bitstream` shape. The
@@ -12136,6 +12122,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// 3-entry palette `[10, 50, 200]` at 8 bit-depth — exercises the
     /// L(BitDepth) first literal + L(2) extra_bits + non-trivial
     /// L(paletteBits) deltas. Round-trip reconstructs the same
@@ -12162,6 +12149,7 @@ mod tests {
         assert_eq!(decoded[2], 200);
     }
 
+    #[cfg(feature = "decoder")]
     /// Full palette of size 8 (the PALETTE_COLORS upper bound) at 8
     /// bit-depth — exercises every step of the delta loop with the
     /// §5.11.46 paletteBits refinement (entries chosen so the
@@ -12186,6 +12174,7 @@ mod tests {
         assert_eq!(&decoded[..8], &vals);
     }
 
+    #[cfg(feature = "decoder")]
     /// 10 bit-depth path — exercises the L(10) literal + minBits = 7
     /// path. Same shape as the 8-bit test but with larger entries.
     #[test]
@@ -12211,6 +12200,7 @@ mod tests {
         assert_eq!(decoded[2], 900);
     }
 
+    #[cfg(feature = "decoder")]
     /// 12 bit-depth path — minBits = 9. Largest legal bit-depth per
     /// §5.5.2.
     #[test]
@@ -12234,6 +12224,7 @@ mod tests {
         assert_eq!(decoded[1], 3000);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 cache-hit round-trip: stamp a left-neighbour palette
     /// `[11, 22]` at (0, 0) so the §5.11.49 cache surfaces both
     /// entries; encode a 2-entry palette `[11, 22]` at (0, 1) and
@@ -12267,6 +12258,7 @@ mod tests {
         assert_eq!(decoded[1], 22);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 partial-cache round-trip: left-neighbour cache is
     /// `[11, 22]`; encode `[11, 99]` at (0, 1). The writer emits
     /// L(1)=1 (adopt 11), L(1)=0 (skip 22), L(8)=99 as the first new
@@ -12372,6 +12364,7 @@ mod tests {
     // decode (canonical form); V is left in source order on both arms.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// 2-entry UV palette `[0, 0]` U + `[0, 0]` V at 8 bit-depth on the
     /// V direct-literal arm, fresh walker (empty cache). Mirrors the
     /// cdf-side `read_palette_entries_uv_size_2_zero_bitstream_direct_literal_arm`
@@ -12404,6 +12397,7 @@ mod tests {
         assert_eq!(v_dec[1], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// 3-entry UV palette with ascending U and arbitrary V on the
     /// direct-literal arm at 8 bit-depth. U `[10, 50, 200]` exercises
     /// the U delta loop (no `++`); V `[123, 7, 200]` exercises the
@@ -12439,6 +12433,7 @@ mod tests {
         assert_eq!(v_dec[2], 200);
     }
 
+    #[cfg(feature = "decoder")]
     /// 3-entry UV palette on the V delta-encoded arm at 8 bit-depth.
     /// U `[10, 50, 200]`; V `[100, 110, 90]` — exercises both positive
     /// (`110 - 100 = +10`) and negative (`90 - 110 = -20`) signed
@@ -12473,6 +12468,7 @@ mod tests {
         assert_eq!(v_dec[2], 90);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 V delta-arm modular wrap: V `[10, 250]` at 8 bit-depth.
     /// The natural delta `250 - 10 = +240` has magnitude 240; the
     /// wrap candidate `240 - 256 = -16` has magnitude 16 (much
@@ -12503,6 +12499,7 @@ mod tests {
         assert_eq!(v_dec[1], 250);
     }
 
+    #[cfg(feature = "decoder")]
     /// Full palette of size 8 on the V delta arm at 8 bit-depth —
     /// exercises every step of the V delta loop. U is the same
     /// ascending sequence the Y refinement test uses (`[1, 30, 60,
@@ -12537,6 +12534,7 @@ mod tests {
         assert_eq!(&v_dec[..8], &v_vals);
     }
 
+    #[cfg(feature = "decoder")]
     /// 10 bit-depth path on the direct-literal V arm — exercises L(10)
     /// literals + `minBits = bd - 3 = 7` on U.
     #[test]
@@ -12570,6 +12568,7 @@ mod tests {
         assert_eq!(v_dec[2], 600);
     }
 
+    #[cfg(feature = "decoder")]
     /// 12 bit-depth path on the V delta arm — `minBits_v = bd - 4 = 8`.
     #[test]
     fn write_palette_entries_uv_size_2_round_trip_12bit_delta_v_arm() {
@@ -12598,6 +12597,7 @@ mod tests {
         assert_eq!(v_dec[1], 2500);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 cache-hit round-trip on U: stamp a left-neighbour U
     /// palette `[11, 22]` at (0, 0); encode matching U `[11, 22]` +
     /// arbitrary V at (0, 1). The writer emits two L(1)=1 cache flags
@@ -12648,6 +12648,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// U duplicates are LEGAL on the UV writer (the U delta arm has
     /// no `++`, so delta_raw == 0 is valid). Round-trip succeeds.
     #[test]
@@ -12751,6 +12752,7 @@ mod tests {
     // round-trip through PartitionWalker::decode_intra_block_mode_info.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Round-trip the §5.11.22 dispatcher on the default fixture
     /// (`BLOCK_16X16`, `y_mode = DC_PRED`, `uv_mode = DC_PRED`,
     /// gates closed, no chroma subsampling, monochrome=false). All
@@ -12811,6 +12813,7 @@ mod tests {
         assert_eq!(info.filter_intra_mode, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip the §5.11.22 dispatcher with a directional
     /// `y_mode = V_PRED` and a non-zero `angle_delta_y = 2`. The
     /// §5.11.42 inner-arm fires for the luma plane; UV stays DC_PRED
@@ -12865,6 +12868,7 @@ mod tests {
         assert_eq!(info.angle_delta_uv, Some(0));
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip the §5.11.22 dispatcher with `allow_screen_content_tools
     /// = true` (palette gate open): writer commits has_palette_* = 0
     /// on both planes, decoder reconstructs `Some(0)` on both arms.
@@ -12918,6 +12922,7 @@ mod tests {
         assert_eq!(info.has_palette_uv, Some(0));
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip with `enable_filter_intra = true` and
     /// `use_filter_intra = 1` + `filter_intra_mode = Some(3)`. All
     /// three §5.11.22 leaves cooperate; the §5.11.24 outer gate fires
@@ -12970,6 +12975,7 @@ mod tests {
         assert_eq!(info.filter_intra_mode, Some(3));
     }
 
+    #[cfg(feature = "decoder")]
     /// Monochrome round-trip (`has_chroma = false`): dispatcher
     /// skips the §5.11.22 line 5-10 chroma arm. `uv_mode` MUST be
     /// `None`; `angle_delta_uv` MUST be `0`.
@@ -13261,6 +13267,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Luma arm fires: `has_palette_y = 1`, `palette_size_y = 2`,
     /// entries `[0, 1]`. Round-trip through the reader's full
     /// §5.11.46 sub-block via decode_intra_block_mode_info — exposes
@@ -13350,6 +13357,7 @@ mod tests {
         assert_eq!(info.has_palette_uv, Some(0));
     }
 
+    #[cfg(feature = "decoder")]
     /// Chroma arm fires: `has_palette_y = 0`, `has_palette_uv = 1`,
     /// `palette_size_uv = 2`, U `[0, 1]`, V `[5, 7]`, V-direct arm.
     /// Round-trip through the dispatcher into the reader.
@@ -13431,6 +13439,7 @@ mod tests {
         assert_eq!(pal_v[1], 7);
     }
 
+    #[cfg(feature = "decoder")]
     /// Both arms fire: luma `[0, 3]` size 2, chroma U `[0, 1]` + V
     /// `[10, 12]` size 2 with the V delta-encoded arm. Round-trip the
     /// full §5.11.46 body via the r264 dispatcher into the reader.
@@ -13517,6 +13526,7 @@ mod tests {
         assert_eq!(pal_v[1], 12);
     }
 
+    #[cfg(feature = "decoder")]
     /// The §5.11.24 filter_intra outer gate closes when `PaletteSizeY
     /// != 0` — even with `enable_filter_intra = true` + `use_filter_intra
     /// = 0`, the gate closes mechanically. Round-trip confirms the
@@ -13592,6 +13602,7 @@ mod tests {
     // r265: §5.11.22 line-8 CFL arm — write_cfl_alphas composition.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// CFL arm round-trip with both alphas positive (`alpha_u = +1`,
     /// `alpha_v = +2`): exercises the §5.11.45 `signU == CFL_SIGN_POS
     /// && signV == CFL_SIGN_POS` joint-sign slot (`joint = 3*2 + 2 - 1
@@ -13666,6 +13677,7 @@ mod tests {
         assert_eq!(info.cfl_alpha_v, Some(2));
     }
 
+    #[cfg(feature = "decoder")]
     /// CFL arm round-trip with one zero / one negative alpha
     /// (`alpha_u = 0`, `alpha_v = -3`): exercises the §5.11.45
     /// `signU == CFL_SIGN_ZERO && signV == CFL_SIGN_NEG` joint-sign
@@ -13878,6 +13890,7 @@ mod tests {
     // round-trips through decode_intra_frame_mode_info_else_arm.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Directional luma + chroma round-trip at the frame origin
     /// (`AvailU = AvailL = false` ⇒ both §8.3.2 ctx values are the
     /// `intra_mode_ctx(DC_PRED) = 0` identity): `YMode = V_PRED` with
@@ -13962,6 +13975,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Two adjacent BLOCK_8X8 blocks sharing one stream + one decode
     /// walker: block A at (0, 0) codes `V_PRED` with the (0, 0) ctx
     /// identity; block B at (0, 2) has `AvailL = true` so the writer
@@ -14059,6 +14073,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.45 CFL arm round-trip on the §5.11.7 composition:
     /// `UVMode = UV_CFL_PRED` with `CflAlphaU = -2` / `CflAlphaV = +1`
     /// (joint-sign slot `signU = NEG`, `signV = POS`).
@@ -14131,6 +14146,7 @@ mod tests {
         assert_eq!(info.cfl_alpha_v, Some(1));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 palette arm round-trip on the §5.11.7 composition:
     /// `has_palette_y = 1` with the 2-entry `[0, 1]` fixture; the
     /// §5.11.24 filter-intra gate must close mechanically
@@ -14209,6 +14225,7 @@ mod tests {
         assert_eq!(info.filter_intra_mode, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// Monochrome (`HasChroma = false`) + §5.11.24 filter-intra arm:
     /// `use_filter_intra = 1` with `filter_intra_mode = 3`. The chroma
     /// reads are skipped entirely (no `uv_mode` / CFL / UV-angle
@@ -14540,6 +14557,7 @@ mod tests {
         comp_mode_ctx(false, false, true, true, false, false, [-1, -1], [-1, -1])
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.25 arm 4 explicit path: `reference_select == true` and
     /// `Min( bw4, bh4 ) >= 2` (BLOCK_8X8 ⇒ bw4 = bh4 = 2) ⇒ one `S()`
     /// emitted. Round-trip `comp_mode = SINGLE_REFERENCE = 0` through
@@ -14560,6 +14578,7 @@ mod tests {
         assert_eq!(comp_mode, 0, "SINGLE_REFERENCE");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.25 arm 4 explicit path: `comp_mode = COMPOUND_REFERENCE = 1`
     /// round-trips through the decoder's `comp_mode` symbol read at the
     /// frame origin. CDF row chosen by the encoder MUST match the
@@ -14680,6 +14699,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx coverage: every `ctx` in `0..COMP_INTER_CONTEXTS`
     /// round-trips both `comp_mode` values through the decoder. The
     /// CDF row the encoder writes MUST be the row the decoder reads.
@@ -14708,6 +14728,7 @@ mod tests {
     /// The §5.11.18 prologue neighbour-state octet the writer and the
     /// mirror reader both consume. Bundled so a test cannot
     /// accidentally hand the two sides different neighbour state.
+    #[cfg(feature = "decoder")]
     #[derive(Clone, Copy)]
     struct NeighbourOctet {
         avail_u: bool,
@@ -14720,6 +14741,7 @@ mod tests {
         left_ref_frame: [i32; 2],
     }
 
+    #[cfg(feature = "decoder")]
     /// Frame-origin octet: both neighbours unavailable. Every
     /// `count_refs` is 0 ⇒ every `ref_count_ctx` selection is 1, and
     /// the §8.3.2 p.382 `comp_ref_type` ctx falls to the final `else`
@@ -14735,10 +14757,12 @@ mod tests {
         left_ref_frame: [-1, -1],
     };
 
+    #[cfg(feature = "decoder")]
     /// The sixteen compound pairs the §5.11.25 COMPOUND_REFERENCE
     /// sub-tree reaches: four UNIDIR leaves + the 4 × 3 BIDIR product
     /// (§6.10.24 Group 1 × Group 2).
     const UNIDIR_PAIRS: [[i32; 2]; 4] = [[5, 7], [1, 2], [1, 3], [1, 4]];
+    #[cfg(feature = "decoder")]
     const BIDIR_PAIRS: [[i32; 2]; 12] = [
         [1, 5],
         [1, 6],
@@ -14754,6 +14778,7 @@ mod tests {
         [4, 7],
     ];
 
+    #[cfg(feature = "decoder")]
     /// Mirror of the decoder's §5.11.25 COMPOUND_REFERENCE symbol
     /// reads: `comp_ref_type` then the UNIDIR / BIDIR cascade, each
     /// `S()` against the same §8.3.2 CDF row selection the writer
@@ -14830,6 +14855,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode one compound pair with `write_compound_ref_frames`, then
     /// decode it back through the mirror reader with an independent
     /// CDF context. Asserts the pair survives and that BOTH sides'
@@ -14862,6 +14888,7 @@ mod tests {
         assert_ref_tables_eq(&mut enc_cdfs, &mut dec_cdfs);
     }
 
+    #[cfg(feature = "decoder")]
     /// Compare every §8.3.2 ref-frame CDF row (`comp_ref_type` /
     /// `uni_comp_ref` / `comp_ref` / `comp_bwdref`, all ctx × p slots)
     /// between two contexts.
@@ -14896,6 +14923,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// All four §5.11.25 UNIDIR leaves round-trip at the frame origin.
     #[test]
     fn write_compound_ref_frames_unidir_pairs_round_trip_at_origin() {
@@ -14904,6 +14932,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// All twelve §6.10.24 Group-1 × Group-2 BIDIR pairs round-trip at
     /// the frame origin.
     #[test]
@@ -14913,6 +14942,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Neighbour-engaged ctx selection: all sixteen pairs round-trip
     /// with non-trivial §8.3.2 contexts. Octet A puts a BIDIR compound
     /// neighbour above + a single-ref neighbour left; octet B puts a
@@ -15148,6 +15178,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Sequential pairs through ONE encoder CDF context decode back
     /// through ONE decoder CDF context — the §8.2.6 per-symbol CDF
     /// adaptation stays in lockstep across the whole sequence.
@@ -15187,6 +15218,7 @@ mod tests {
     // §5.11.25 arm 4 SINGLE_REFERENCE body — write_single_ref_frames.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Mirror of the decoder's §5.11.25 SINGLE_REFERENCE symbol reads:
     /// `single_ref_p1` then the p2/p6 (backward) or p3/p5/p4 (forward)
     /// cascade, each `S()` against the same §8.3.2 `TileSingleRefCdf`
@@ -15252,6 +15284,7 @@ mod tests {
         [ref0, -1]
     }
 
+    #[cfg(feature = "decoder")]
     /// Compare every §8.3.2 `TileSingleRefCdf` row (all ctx × p slots)
     /// between two contexts.
     fn assert_single_ref_tables_eq(a: &mut TileCdfContext, b: &mut TileCdfContext) {
@@ -15266,6 +15299,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode one single reference with `write_single_ref_frames`,
     /// decode it back through the mirror reader with an independent
     /// CDF context, and assert the full `TileSingleRefCdf` table set
@@ -15293,6 +15327,7 @@ mod tests {
         assert_single_ref_tables_eq(&mut enc_cdfs, &mut dec_cdfs);
     }
 
+    #[cfg(feature = "decoder")]
     /// All seven §5.11.25 SINGLE_REFERENCE leaves (`LAST_FRAME = 1`
     /// ..= `ALTREF_FRAME = 7`) round-trip at the frame origin.
     #[test]
@@ -15302,6 +15337,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Neighbour-engaged ctx selection: all seven leaves round-trip
     /// under the same two non-trivial §8.3.2 octets the COMPOUND-body
     /// tests use. The table-equality check inside
@@ -15466,6 +15502,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Sequential single refs through ONE encoder CDF context decode
     /// back through ONE decoder CDF context — the §8.2.6 per-symbol
     /// CDF adaptation stays in lockstep across the whole sequence.
@@ -15501,6 +15538,7 @@ mod tests {
     // §5.11.25 full arm-4 dispatcher — write_ref_frames.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Mirror of the decoder's §5.11.25 arm-4 reads: the `comp_mode`
     /// S() (or its `reference_select && Min( bw4, bh4 ) >= 2`
     /// suppression to `SINGLE_REFERENCE`) followed by the matching
@@ -15704,6 +15742,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm-4 full round-trips: every SINGLE target (`( 1..=7, NONE )`)
     /// and every reachable COMPOUND pair survives the composed
     /// `comp_mode` + body cascade through the arm-4 mirror at the
@@ -15749,6 +15788,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Suppressed-`comp_mode` path (`reference_select = false`): a
     /// SINGLE target round-trips with no `comp_mode` bit, and a
     /// COMPOUND target is rejected (the spec forces
@@ -15866,6 +15906,7 @@ mod tests {
     // CDF rows, recovering YMode the way the reader does.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Replays the §5.11.23 single-prediction `YMode` derivation from a
     /// decoder over `bytes`, consuming the same `new_mv` / `zero_mv` /
     /// `ref_mv` symbols the writer emitted. Returns the recovered
@@ -15906,6 +15947,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Each single-prediction `YMode` round-trips through the decoder
     /// mirror at `NewMvContext = ZeroMvContext = RefMvContext = 0`, with
     /// §8.3 CDF adaptation engaged on both sides (so the encode-side and
@@ -15933,6 +15975,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip every mode under non-zero, distinct §8.3.2 contexts
     /// (`NewMvContext = 5`, `ZeroMvContext = 1`, `RefMvContext = 4`) to
     /// prove the writer selects the same CDF rows the reader does.
@@ -16085,6 +16128,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// A sequential run of distinct modes round-trips with §8.3 CDF
     /// adaptation engaged across blocks: each write mutates the shared
     /// encode-side CDFs, each mirror read mutates the decode-side CDFs,
@@ -16126,6 +16170,7 @@ mod tests {
     // CDF row, recovering YMode as `NEAREST_NEARESTMV + compound_mode`.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Replays the §5.11.23 compound-prediction `YMode` derivation from
     /// a decoder over `bytes`, consuming the same `compound_mode`
     /// symbol the writer emitted. Returns the recovered `YMode`.
@@ -16147,6 +16192,7 @@ mod tests {
         MODE_NEAREST_NEARESTMV + cm
     }
 
+    #[cfg(feature = "decoder")]
     /// Every compound `YMode` (`NEAREST_NEARESTMV = 18 ..= NEW_NEWMV =
     /// 25`) round-trips through the decoder mirror at
     /// `compound_mode_context = 0`, with §8.3 CDF adaptation engaged on
@@ -16169,6 +16215,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip every compound mode under each non-zero §8.3.2
     /// context `1..COMPOUND_MODE_CONTEXTS`, proving the writer selects
     /// the same `TileCompoundModeCdf` row the reader does.
@@ -16247,6 +16294,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// A sequential run of distinct compound modes round-trips with
     /// §8.3 CDF adaptation engaged across blocks: each write mutates the
     /// shared encode-side CDFs, each mirror read mutates the decode-side
@@ -16282,6 +16330,7 @@ mod tests {
     // mirror of the exact §5.11.23 RefMvIdx loop.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Decoder mirror of the §5.11.23 `drl_mode` `RefMvIdx` loop for the
     /// two coding arms (NEWMV / NEW_NEWMV start at idx 0, `has_nearmv( )`
     /// start at idx 1). Reads the `drl_mode` symbols the writer emitted
@@ -16329,6 +16378,7 @@ mod tests {
         ref_mv_idx
     }
 
+    #[cfg(feature = "decoder")]
     /// The NEWMV / NEW_NEWMV arm round-trips every reachable `RefMvIdx`
     /// for every stack depth `NumMvFound = 1..=3`, with §8.3 CDF
     /// adaptation engaged on both sides. The reachable index set is
@@ -16375,6 +16425,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The `has_nearmv( )` arm round-trips every reachable `RefMvIdx`
     /// for every stack depth `NumMvFound = 1..=4`. The arm seeds
     /// `RefMvIdx = 1` and iterates `idx ∈ {1, 2}`, so the reachable set
@@ -16422,6 +16473,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Modes outside the two coding arms (GLOBALMV, NEARESTMV, and the
     /// compound NEAREST_NEARESTMV / GLOBAL_GLOBALMV) code **no**
     /// `drl_mode` symbols: the writer emits an empty (or terminator-only)
@@ -16600,6 +16652,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// A sequential run of NEWMV-arm DRL writes round-trips with §8.3
     /// CDF adaptation engaged across blocks, the encode-side and
     /// decode-side DRL CDFs staying in lockstep over the whole run.
@@ -16646,6 +16699,7 @@ mod tests {
     // §5.11.31 / §5.11.32 — write_read_mv / write_read_mv_component.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Decode mirror of §5.11.32 `read_mv_component( comp )` — the
     /// literal reader pseudocode, used to round-trip the writer. Returns
     /// the signed difference the reader would reconstruct.
@@ -16703,6 +16757,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Decode mirror of §5.11.31 `read_mv( ref )` — reconstructs the
     /// `Mv[ ref ]` the reader would produce from `pred_mv` and the
     /// emitted symbols.
@@ -16741,6 +16796,7 @@ mod tests {
         [pred_mv[0] + diff[0], pred_mv[1] + diff[1]]
     }
 
+    #[cfg(feature = "decoder")]
     /// Full round-trip of `write_read_mv` over a sweep of target MVs at
     /// high precision (every symbol read), at the frame origin
     /// (`MvCtx = 0`), with §8.3 CDF adaptation engaged on both sides.
@@ -16773,6 +16829,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip under the intra-block-copy context (`use_intrabc`),
     /// proving the writer selects `MvCtx = MV_INTRABC_CONTEXT = 1`.
     #[test]
@@ -16800,6 +16857,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip under `force_integer_mv` (fractional field synthesised
     /// to 3, never read) and `!allow_high_precision_mv` (hp forced to 1).
     /// Only integer-aligned MVs with `fr == 3, hp == 1` are
@@ -16825,6 +16883,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `mv_joint` selection covers all four quadrants exactly.
     #[test]
     fn write_read_mv_joint_selection_is_exhaustive() {
@@ -16867,6 +16926,7 @@ mod tests {
         assert_eq!(got, want, "MV_JOINT_ZERO writes a single joint symbol");
     }
 
+    #[cfg(feature = "decoder")]
     /// The class derivation boundary: `mag == 16` (offset 15) is the
     /// last `MV_CLASS_0` magnitude, `mag == 17` (offset 16) is the first
     /// `MV_CLASS_1` magnitude. Both round-trip.
@@ -17116,6 +17176,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// The PredMv this helper derives is exactly the predictor
     /// [`write_read_mv`] subtracts: a NEWMV target minus its derived
     /// `PredMv` round-trips through a §5.11.31 reader mirror.
@@ -17268,6 +17329,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: the §5.11.26 intrabc predictor feeds
     /// [`write_read_mv`] under the intra-block-copy MV regime
     /// (`MvCtx = MV_INTRABC_CONTEXT`, integer-only, no high precision)
@@ -17317,6 +17379,7 @@ mod tests {
     // composes the full §5.11.7 intrabc arm (r279).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `write_use_intrabc` round-trips both values through the decode
     /// twin with §8.3 CDF adaptation in lockstep.
     #[test]
@@ -17371,6 +17434,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Full §5.11.7 intrabc-arm composition: `use_intrabc` S() +
     /// §5.11.26 `assign_mv( 0 )` (forced-NEWMV `read_mv`) round-trip
     /// through `decode_use_intrabc` + a §5.11.31 reader mirror sharing
@@ -17465,6 +17529,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `intrabc = None`: a single `use_intrabc = 0` S() (byte-equal to
     /// the leaf) when allowed, no bits on the fall-through arm —
     /// `None` returned either way so the caller proceeds to the
@@ -17558,6 +17623,7 @@ mod tests {
     // deterministic.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Full §5.11.23 reader mirror, restricted to the SINGLE_REFERENCE /
     /// compound-via-target subset the round-trip tests drive. Reads
     /// `read_ref_frames` (single arm), the §5.11.23 mode dispatch, the
@@ -17748,6 +17814,7 @@ mod tests {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 single-pred NEWMV round-trip: ref_frames (single arm) +
     /// new_mv S() + drl_mode loop + assign_mv NEWMV read all chain
     /// through the §5.11.23 reader mirror, recovering RefFrame / YMode /
@@ -17815,6 +17882,7 @@ mod tests {
         assert_eq!(enc_cdfs.mv_joint_cdf(0), dec_cdfs.mv_joint_cdf(0));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 single-pred NEARMV round-trip: the `has_nearmv()` drl arm
     /// codes a `drl_mode` bit, and assign_mv emits NO MV bits (NEARMV is
     /// not NEWMV ⇒ Mv = PredMv).
@@ -17878,6 +17946,7 @@ mod tests {
         assert_eq!(dmv[0], pred, "NEARMV Mv = PredMv (no diff bits)");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 single-pred NEARESTMV round-trip: no drl bits (NEARESTMV
     /// is neither a NEWMV arm nor has_nearmv), no MV bits.
     #[test]
@@ -17939,6 +18008,7 @@ mod tests {
         assert_eq!(dmv[0], pred);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 arm-1 skip_mode round-trip: ref_frames forced to
     /// SkipModeFrame (no bits), YMode = NEAREST_NEARESTMV (no mode bits),
     /// both lists NEARESTMV ⇒ no MV bits. The whole composition emits
@@ -18007,6 +18077,7 @@ mod tests {
         assert_eq!(dmv[1], pred1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 arm-2 seg_globalmv round-trip: ref_frames = (LAST, NONE)
     /// (no bits), YMode = GLOBALMV (no mode bits), single GLOBALMV list
     /// ⇒ Mv = GlobalMvs[0], no MV bits.
@@ -18123,6 +18194,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode `readout` then decode it back through the §5.11.28
     /// reader on a fresh walker; returns the recovered readout.
     fn roundtrip_interintra(
@@ -18225,6 +18297,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Gate open: `interintra = 0` plus all four inner-arm shapes
     /// (every `interintra_mode`, wedge off) round-trip at every band
     /// size.
@@ -18246,6 +18319,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Gate open, wedge sub-branch: `wedge_index` extremes round-trip.
     #[test]
     fn write_interintra_mode_round_trips_wedge_indices() {
@@ -18352,6 +18426,7 @@ mod tests {
     // PartitionWalker::read_motion_mode (r276).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Build a 16×16 mi walker with one stamped inter neighbour above
     /// `(2, 0)` so `has_overlappable_candidates()` is true for a
     /// BLOCK_8X8 block at that position (the same fixture the decode
@@ -18471,6 +18546,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm A (`use_obmc` S(), forced via `force_integer_mv = true`):
     /// SIMPLE and OBMC round-trip; WARPED_CAUSAL is unreachable.
     #[test]
@@ -18547,6 +18623,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Arm B (`motion_mode` S(): `num_samples > 0`, warped motion
     /// allowed, unscaled, fractional MVs): all three ordinals
     /// round-trip.
@@ -18676,6 +18753,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode `readout` then decode it back through the §5.11.29 reader
     /// on a fresh walker at `(2, 2)` with both neighbours available and
     /// compound-coded (`!AboveSingle` / `!LeftSingle` — the grid
@@ -18808,6 +18886,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Single-pred else-arm: the §5.11.28 outcome alone selects the
     /// type, no bits on any of the three shapes; a mismatched type is
     /// rejected.
@@ -18869,6 +18948,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Compound group-1 wedge path: `comp_group_idx = 1`,
     /// `compound_type = COMPOUND_WEDGE`, `wedge_index` S() +
     /// `wedge_sign` L(1) all round-trip.
@@ -18888,6 +18968,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Compound group-1 diffwtd path (`Wedge_Bits > 0` so the type is
     /// S()-coded): `mask_type` L(1) round-trips both ways.
     #[test]
@@ -18906,6 +18987,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Compound group-1 with `Wedge_Bits[ MiSize ] == 0` (BLOCK_64X64):
     /// the type is forced to COMPOUND_DIFFWTD with no `compound_type`
     /// S(); claiming COMPOUND_WEDGE there is a caller bug.
@@ -18958,6 +19040,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Compound group-0 jnt path: `compound_idx = 1 ⇒ AVERAGE` and
     /// `compound_idx = 0 ⇒ DISTANCE` round-trip under both `dist_equal`
     /// seeds (ctx 0 + 2 vs ctx 3 + 2).
@@ -19125,6 +19208,7 @@ mod tests {
     // (r277).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.9.24 identity warp parameters (diagonal `1 <<
     /// WARPEDMODEL_PREC_BITS = 1 << 16`) for the §7.10.2.1 global-mv
     /// setup in the dispatcher round-trip below.
@@ -19137,6 +19221,7 @@ mod tests {
         params
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode `readout` then decode it back through the §5.11.x reader
     /// on a fresh walker at `(0, 0)` (no neighbours on either side);
     /// returns the recovered readout after asserting CDF lockstep.
@@ -19208,6 +19293,7 @@ mod tests {
         got
     }
 
+    #[cfg(feature = "decoder")]
     /// SWITCHABLE + `needs_interp_filter() == 1` + dual filter: two
     /// independent S() symbols, one per direction, round-trip exactly.
     #[test]
@@ -19229,6 +19315,7 @@ mod tests {
         assert_eq!(got, target);
     }
 
+    #[cfg(feature = "decoder")]
     /// SWITCHABLE + needs + single-dir loop: one S(); slot 1 mirrors
     /// slot 0 with its read flag clear per the §5.11.x post-loop line.
     #[test]
@@ -19250,6 +19337,7 @@ mod tests {
         assert_eq!(got, target);
     }
 
+    #[cfg(feature = "decoder")]
     /// Non-SWITCHABLE frame header: both slots forced, zero bits; the
     /// reader recovers the same forced shape from an untouched stream.
     #[test]
@@ -19295,6 +19383,7 @@ mod tests {
         assert_eq!(got, target);
     }
 
+    #[cfg(feature = "decoder")]
     /// `needs_interp_filter() == 0` arms — skip_mode, LOCALWARP motion
     /// mode, and large-GLOBALMV-with-non-TRANSLATION gm — all force
     /// EIGHTTAP with zero bits; the GLOBALMV-with-TRANSLATION twin
@@ -19364,6 +19453,7 @@ mod tests {
         assert_eq!(got, coded);
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 neighbour ctx: a matching above neighbour moves the ctx
     /// off the `3` sentinel band. Hand-mirror the single S() with the
     /// exact ctx the writer must have used and verify both the symbol
@@ -19577,6 +19667,7 @@ mod tests {
     // spec order as of the r277 ordering fix).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Per-block encode parameters shared by the three-block dispatcher
     /// round-trip below. Blocks sit at rows 0 / 2 / 4 of column 0 on an
     /// 8x8-mi walker, each BLOCK_8X8, each single-pred NEARESTMV on
@@ -19593,6 +19684,7 @@ mod tests {
     ///   S(). Genuine §5.11.28→§5.11.27 interleaving.
     const RT_REF: [i32; 2] = [1, -1];
 
+    #[cfg(feature = "decoder")]
     /// Tail for block A: fully silent. Block A is GLOBALMV on an empty
     /// stack (a fresh tile has no MV candidates for NEAREST/NEAR), and
     /// large-GLOBALMV with IDENTITY gm closes `needs_interp_filter()`
@@ -19640,6 +19732,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Tail for block C: interintra gate open / flag 0, §5.11.27 arm A
     /// (`!allow_warped_motion`) coding `use_obmc = 1`.
     fn rt_tail_c(has_overlappable: bool, num_samples: u32) -> InterBlockModeInfoTail {
@@ -19660,6 +19753,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Decode `n_blocks` of the three-block stream through the
     /// §5.11.23 dispatcher, returning the stamped walker plus the
     /// decoded aggregates.
@@ -19735,6 +19829,7 @@ mod tests {
         (walker, infos)
     }
 
+    #[cfg(feature = "decoder")]
     /// Encode the first `n_blocks` of the three-block stream with the
     /// composed writer. Per-block §7.10 inputs (mv stack, warp samples,
     /// overlappable flag) come from an encoder-side walker stamped by
@@ -19841,6 +19936,7 @@ mod tests {
         writer.finish()
     }
 
+    #[cfg(feature = "decoder")]
     /// Three-block composed-writer → decode-dispatcher round-trip.
     /// Proves (1) the r277 tail fold emits the §5.11.23 leaves in spec
     /// order (§5.11.28 → §5.11.27 → §5.11.29 → interp loop), (2) the
@@ -19950,6 +20046,7 @@ mod tests {
     // r282 — §5.11.49 write_palette_tokens_plane round-trips.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Round-trip one §5.11.49 plane walk through
     /// [`crate::cdf::palette_tokens_plane`], including the
     /// frame-edge-straddling case (`onscreen < block`): the writer
@@ -19957,7 +20054,9 @@ mod tests {
     /// border-fill is derived, not coded.
     #[test]
     fn r282_write_palette_tokens_plane_round_trip_with_offscreen_border() {
+        #[cfg(feature = "decoder")]
         use crate::cdf::palette_tokens_plane;
+        #[cfg(feature = "decoder")]
         use crate::symbol_decoder::SymbolDecoder;
 
         let (block_w, block_h) = (8usize, 8usize);

@@ -296,8 +296,10 @@ fn num_4x4_blocks_high(b_size: usize) -> u32 {
 mod tests {
     use super::*;
     use crate::cdf::{BLOCK_64X64, PartitionWalker, TileGeometry};
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
+    #[cfg(feature = "decoder")]
     fn rt_geometry(mi_rows: u32, mi_cols: u32) -> TileGeometry {
         TileGeometry {
             mi_row_start: 0,
@@ -307,6 +309,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     fn single_plane_params(unit_size: u32, frt: u8) -> LrParams {
         LrParams {
             num_planes: 1,
@@ -322,6 +325,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn wiener_unit_round_trips() {
         // A single luma 64x64 superblock, one Wiener unit covering it.
@@ -356,6 +360,7 @@ mod tests {
         assert_eq!(wcdfs.use_wiener, dcdfs.use_wiener);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn sgrproj_unit_round_trips() {
         // Pick a set whose Sgr_Params has both radii non-zero so both
@@ -393,6 +398,7 @@ mod tests {
         assert_eq!(got, unit);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn switchable_none_round_trips() {
         // A RESTORE_SWITCHABLE plane whose unit selects RESTORE_NONE —
@@ -426,6 +432,7 @@ mod tests {
         assert_eq!(got, unit);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn read_lr_superblock_round_trips() {
         // One 64x64 superblock, unit_size 64 => exactly one luma unit.
@@ -467,6 +474,7 @@ mod tests {
         assert_eq!(got[0].unit, units[0].1);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn read_lr_persists_unit_into_grid() {
         // §7.17 bridge: after read_lr decodes a unit it must be readable
@@ -515,6 +523,7 @@ mod tests {
         assert_eq!(walker.lr_unit_grid_dims(3), None);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn read_lr_multi_unit_grid_indices() {
         // unit_size 32 over a 64x64 superblock => a 2x2 unit grid; each
@@ -562,6 +571,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn read_lr_intrabc_leaves_grid_unallocated() {
         let mut params = single_plane_params(64, RESTORE_WIENER);
@@ -600,6 +610,7 @@ mod tests {
         assert_eq!(LrUnit::NONE.sgr_xqd, [0; 2]);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn allow_intrabc_emits_nothing() {
         let mut params = single_plane_params(64, RESTORE_WIENER);
@@ -639,6 +650,7 @@ mod tests {
     use crate::loop_filter::PlaneBuffer;
     use crate::uncompressed_header_tail::{FrameRestorationType, LrParams as FrameLrParams};
 
+    #[cfg(feature = "decoder")]
     /// Frame-level §5.9.20 LrParams (the loop_restoration.rs flavor) for
     /// a single luma plane with a unit large enough that the §7.17
     /// geometry derives a single covering unit over a 64x64 frame.
@@ -654,6 +666,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Decode one luma `RESTORE_WIENER` unit through the full §5.11.57
     /// write→read round-trip so the grid is genuinely populated from the
     /// syntax path, then reconstruct a uniform 64x64 frame through the
@@ -733,6 +746,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// A `RESTORE_NONE` frame (`UsesLr == 0`) leaves `LrFrame ==
     /// UpscaledCdefFrame`: the bridge's prelude copies `cdef_planes`
     /// into `lr_planes` and the `!uses_lr` short-circuit returns before
@@ -775,6 +789,7 @@ mod tests {
         assert!(lr_buf.samples.iter().all(|&v| v == 175));
     }
 
+    #[cfg(feature = "decoder")]
     /// The bridge's per-unit closures must thread the grid faithfully:
     /// reconstructing through `loop_restore_frame_from_grid` yields the
     /// exact same bytes as a hand-built `LoopRestorationFrameContext`
@@ -866,7 +881,9 @@ mod tests {
         let mut cdef_b = mk_grad();
         let mut lr_b = vec![0i32; 64 * 64];
         {
-            use crate::loop_restoration::{LoopRestorationFrameContext, loop_restoration_frame};
+            use crate::loop_restoration::LoopRestorationFrameContext;
+            #[cfg(feature = "decoder")]
+            use crate::loop_restoration::loop_restoration_frame;
             let curr_buf = PlaneBuffer {
                 rows: 64,
                 cols: 64,

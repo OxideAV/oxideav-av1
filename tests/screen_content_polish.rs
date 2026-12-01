@@ -4,7 +4,13 @@
 //! election through the PUBLIC key-frame entry point (the tree-level
 //! election witness lives in the `key_frame` module tests), plus the
 //! env-gated fixture-generation twin for the pinned corpus stream.
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
+#[cfg(feature = "decoder")]
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{Yuv420Frame, encode_key_frame_yuv420_with_q};
 
@@ -37,6 +43,7 @@ fn vdelta_input() -> Yuv420Frame {
     f
 }
 
+#[cfg(feature = "decoder")]
 /// The public key-frame path (its sequence header always selects
 /// screen-content tools) must produce a conformant stream on the
 /// tight-V-cluster content — the §5.11.46 delta-arm election is live

@@ -17,7 +17,13 @@
 //! twin.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.11.1, §5.10, §6.10.1.
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
+#[cfg(feature = "decoder")]
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_tuned};
 use oxideav_av1::obu::{ObuIter, ObuType};
@@ -137,6 +143,7 @@ fn tile_spans_code_the_flag_and_keep_payloads_identical() {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// KEY + P chains with the spans arm decode byte-exact through the
 /// spec driver (lossy and lossless), across uniform layouts.
 #[test]

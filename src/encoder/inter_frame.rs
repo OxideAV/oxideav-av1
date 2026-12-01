@@ -2472,6 +2472,7 @@ fn encode_gop_yuv_core_fg(
     })
 }
 
+#[cfg(feature = "decoder")]
 /// §5.9.2 INTER P-frame header for the r412 GOP configuration —
 /// derived from the KEY builder with the inter-path fields set (see
 /// the module docs for the exact configuration).
@@ -2501,6 +2502,7 @@ fn gop_ref_hints_floor(p_index: u32, floor: u32) -> (u32, u32) {
     (p_index - 1, p_index.saturating_sub(2).max(floor))
 }
 
+#[cfg(feature = "decoder")]
 /// §5.9.2-derived [`FrameInterOrderHints`] for P-frame `p_index` —
 /// `OrderHints[ ref ]` per raw `RefFrame` value (`LAST_FRAME..=
 /// ALTREF_FRAME` read the LAST slot except `GOLDEN_FRAME`).
@@ -11032,12 +11034,14 @@ mod tests {
     use super::*;
     use crate::encoder::yuv_frame::ChromaFormat;
 
+    #[cfg(feature = "decoder")]
     /// 8-bit view of a `u16` recon plane for byte-comparisons against
     /// the spec driver's 8-bit output surface.
     fn plane8(p: &[u16]) -> Vec<u8> {
         p.iter().map(|&s| s as u8).collect()
     }
 
+    #[cfg(feature = "decoder")]
     /// Test shims over the r427 general GOP core (the historical
     /// per-surface entry shapes, YuvFrame inputs).
     fn gop_seg_yuv(frames: &[YuvFrame], q: u8, alt_q: &[i16]) -> Result<EncodedGopYuv, Error> {
@@ -11449,6 +11453,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — the HORZ/VERT rectangular trials must actually be
     /// selected where they beat NONE and SPLIT: content whose motion
     /// boundary bisects a square node horizontally makes the two
@@ -11580,6 +11585,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — the per-block reference selection must actually reach
     /// GOLDEN_FRAME where it wins: a flash GOP (frame 2 is unrelated
     /// noise, frame 3 repeats frame 1's content) makes frame 3
@@ -11698,6 +11704,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — the COMPOUND_AVERAGE candidates must actually be
     /// selected where the two-reference mean is the distortion
     /// winner: the third frame is constructed as the PIXELWISE
@@ -11815,6 +11822,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r413 — static content on a skip-mode frame must select
     /// §5.11.10 `skip_mode = 1` leaves (the one-symbol pure-derivation
     /// block beats every coded candidate once the two reference
@@ -11918,6 +11926,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r413 — SEG_LVL_ALT_Q P-frames: the activity policy must code
     /// MULTIPLE segments on mixed flat/textured content, coded leaves
     /// must quantise at their segment's q-index (byte-exact spec-driver
@@ -12051,6 +12060,7 @@ mod tests {
         assert!(gop_seg_yuv(&frames, 0, &[0, 10]).is_err());
     }
 
+    #[cfg(feature = "decoder")]
     /// r413 — tri-motion content shaped exactly like a §5.11.4
     /// T-shape (one clean half + two clean quarters) must select an
     /// EXT-alphabet partition over HORZ/VERT/SPLIT (3 sub-blocks beat
@@ -12173,6 +12183,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r413 — use_ref_frame_mvs groundwork: on a moving GOP the
     /// encoder-side §7.9 projection must produce VALID temporal
     /// candidates from P2 on (P1's store holds only the intra KEY),
@@ -12493,6 +12504,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — the driver mirror must agree with the WRITE mirror leaf
     /// for leaf: a full multi-superblock lossy GOP encode (which
     /// re-runs §7.10.2 per leaf inside `write_partition_tree_syntax`
@@ -12720,6 +12732,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r415 — §5.11.29 masked compound must actually be selected
     /// where a wedge blend is the distortion winner: each 32x32
     /// quadrant of the target frame is constructed as the decoder's
@@ -12860,6 +12873,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r418 — the §5.11.46 palette arm must reach INTRA leaves inside
     /// INTER frames through the shared leaf encoder: a P-frame whose
     /// centre region is freshly-pasted 4-colour dither (inter
@@ -12960,6 +12974,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r417 — the §5.11.28 WEDGE sub-arm must actually be selected
     /// where a §7.11.3.11 wedge-masked inter-intra blend is the
     /// distortion winner: the target quadrants are constructed
@@ -13100,6 +13115,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r417 — sub-8×8 INTRA leaves in inter frames: content whose
     /// 8×8 groups mix a V_PRED-perfect 4×4 cell (its rows replicate
     /// the row above — the §7.11.2 intra copy is near-exact while no
@@ -13234,6 +13250,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r417 — §5.11.28 inter-intra must actually be selected where
     /// the §7.11.3.14 blend is the distortion winner: the target
     /// frame is constructed QUADRANT BY QUADRANT as the encoder's
@@ -13389,6 +13406,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r416 — §5.11.29 jnt-comp must actually be selected where the
     /// §7.11.3.15 distance-weighted blend is the distortion winner:
     /// the target frame is constructed as the decoder's OWN
@@ -13530,6 +13548,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r416 — walk a committed search tree tracking each leaf's block
     /// size: count sub-8×8 leaves (either axis < 8 samples), bare
     /// BLOCK_4X4 leaves, and four-strip (HORZ_4 / VERT_4) nodes.
@@ -13602,6 +13621,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r416 — sub-8×8 inter leaves must actually be selected where
     /// motion has 4×4 granularity: the target frame samples the KEY
     /// reconstruction with a per-4×4-cell alternating whole-sample
@@ -13697,6 +13717,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r416 — 4-sample-high band motion must commit sub-8 STRIPS: the
     /// target samples the KEY recon with a per-4-row-band alternating
     /// horizontal shift, so 16×4 (HORZ_4 at BLOCK_16X16) or 8×4
@@ -13854,6 +13875,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Per-leaf §5.11.27 motion-mode census over a search tree.
     fn count_motion_modes(node: &SyntaxNode, counts: &mut [u32; 3]) {
         let leafc = |b: &SyntaxBlock, counts: &mut [u32; 3]| {
@@ -13876,6 +13898,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Vertically-sheared motion content: `f0` a dense texture, `f1`
     /// the same texture with a per-ROW horizontal shift that ramps
     /// from `dx_top` (rows above `ramp0`) down to 0 (rows below
@@ -13913,6 +13936,7 @@ mod tests {
         [f0, f1]
     }
 
+    #[cfg(feature = "decoder")]
     /// r419 — the §5.11.27 OBMC selection must actually be REACHED:
     /// on vertically-sheared motion (per-row shift ramp misaligned
     /// with every partition boundary) at least one committed leaf
@@ -14000,6 +14024,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Smoothly zooming texture pair: `f1` samples `f0`'s texture
     /// field scaled about the frame centre by `num/den` (a true
     /// affine motion field — per-block translational MVs vary
@@ -14031,6 +14056,7 @@ mod tests {
         [f0, f1]
     }
 
+    #[cfg(feature = "decoder")]
     /// r419 — the §5.11.27 WARPED_CAUSAL selection must actually be
     /// REACHED: on zooming content (a true affine motion field, so
     /// the §7.10.4 neighbour MVs fit the §7.11.3.8 least squares)
@@ -14132,6 +14158,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Deterministic noise texture (xorshift over the seed).
     fn noise_frame(w: u32, h: u32, seed: u32) -> YuvFrame {
         let mut state = 0x1357_9BDFu32 ^ seed;
@@ -14154,6 +14181,7 @@ mod tests {
         f
     }
 
+    #[cfg(feature = "decoder")]
     /// GOP census over committed INTRA leaves inside the P-frame
     /// search tree: `(filter_intra, cfl)` counts.
     fn count_intra_tools(node: &SyntaxNode, fi: &mut u32, cfl: &mut u32) {
@@ -14182,6 +14210,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Shared driver for the two intra-tool witnesses: encode
     /// `[f0, f1]` through the public GOP driver, re-run the P-frame
     /// search tree with the same reference state, and return the
@@ -14284,6 +14313,7 @@ mod tests {
         (fi, cfl)
     }
 
+    #[cfg(feature = "decoder")]
     /// r419 — §5.11.24 FILTER-INTRA must be reachable on intra leaves
     /// INSIDE inter frames: the SE 32×32 quadrant of the P-frame is
     /// constructed as the §7.11.2.3 recursive prediction of its own
@@ -14326,6 +14356,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r419 — §5.11.45 CfL must be reachable on intra leaves INSIDE
     /// inter frames: the SE 32×32 quadrant of the P-frame carries
     /// fresh textured luma whose chroma tracks the subsampled luma AC
@@ -14389,6 +14420,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r419 conformance-fixture twins: the three self-encoded GOP
     /// streams pinned in `tests/fixture_conformance.rs` regenerate
     /// deterministically from the witness content families —

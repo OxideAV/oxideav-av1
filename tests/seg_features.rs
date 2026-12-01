@@ -12,6 +12,8 @@
 //! asserts the committed maps actually reach the feature segment.
 //! With `OXIDEAV_AV1_SEGFEAT_DIR` set the streams dump for the
 //! triple-black-box-decoder pin flow.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

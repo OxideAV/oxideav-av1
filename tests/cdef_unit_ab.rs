@@ -20,6 +20,8 @@
 //! Env-gated (`OXIDEAV_AV1_CDEF_UNIT_DIR=<dir>`): dumps the per-unit
 //! GOP IVF + display-order recon YUV for external black-box decoder
 //! validation and corpus pinning.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

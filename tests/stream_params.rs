@@ -28,8 +28,16 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.5–§5.9.8, §7.16, §7.18.2,
 //! §7.21.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "registry")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
-use oxideav_av1::registry::{make_decoder, make_encoder};
+use oxideav_av1::registry::make_decoder;
+#[cfg(feature = "encoder")]
+use oxideav_av1::registry::make_encoder;
 use oxideav_core::{
     CodecId, CodecParameters, Decoder, Error, ExecutionContext, Frame, Packet, PixelFormat,
     TimeBase, VideoFrame, VideoPlane,
@@ -150,7 +158,7 @@ const CASES: [Case; 5] = [
 
 fn temporal_units(name: &str) -> Vec<Vec<u8>> {
     let ivf = std::fs::read(format!("{FIX}/{name}.ivf")).expect("fixture readable");
-    oxideav_av1::encoder::ivf::IvfReader::new(&ivf)
+    oxideav_av1::ivf::IvfReader::new(&ivf)
         .expect("ivf header")
         .read_all()
         .expect("ivf records")
@@ -415,6 +423,7 @@ fn arena_frames_skip_the_events() {
     assert_eq!(dec.output_params_generation(), 2);
 }
 
+#[cfg(feature = "encoder")]
 /// The encoder's coded size and sequence header are fixed at
 /// construction: a mid-stream input-shape event is `Unsupported`, and
 /// the encoder keeps working on frames of its configured shape.

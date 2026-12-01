@@ -22,6 +22,8 @@
 //! IVF v0 layout is documented inline in
 //! `src/encoder/ivf.rs` (file-header byte-exact against
 //! `docs/video/av1/fixtures/tiny-i-only-16x16-prof0/input.ivf`).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::encoder::ivf::{
     FOURCC_AV01, IVF_FILE_HEADER_LEN, IVF_FRAME_HEADER_LEN, IvfWriter,

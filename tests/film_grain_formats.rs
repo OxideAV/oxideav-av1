@@ -25,6 +25,8 @@
 //! feeds the black-box reference-decoder validation + corpus pins.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.30, §6.4.1, §7.18.3.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{

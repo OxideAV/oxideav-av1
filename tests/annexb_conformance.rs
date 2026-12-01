@@ -17,6 +17,8 @@
 //! 3. **Framing hygiene** — the Annex B.2/B.3 validation surface
 //!    (unit tests in `src/annexb.rs` cover the structural rules;
 //!    the malformed-input test here covers the public entry).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::annexb::build_from_temporal_units;
 use oxideav_av1::decoder::{Frame, decode_av1_annexb};

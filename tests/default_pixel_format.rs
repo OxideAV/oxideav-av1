@@ -1,5 +1,7 @@
 //! The registry encoder defaults to 8-bit 4:2:0 when the stream
 //! parameters carry no pixel format.
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_core::{CodecId, CodecParameters, PixelFormat};
 

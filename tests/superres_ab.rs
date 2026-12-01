@@ -24,6 +24,12 @@
 //! matrix behind the committed `superres_arm_allowed` regime.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.5, §5.9.8, §7.16, §7.20.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::key_frame::{
@@ -466,6 +472,7 @@ fn segmented_gop_with_superres_key_decodes_bit_exact() {
 /// reconstruction and every display frame decodes bit-exact.
 #[test]
 fn pyramid_gop_with_superres_key_decodes_bit_exact() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{PyramidTuning, encode_pyramid_gop_yuv420_with_q_tuned};
     let frames: Vec<Yuv420Frame> = (0..6).map(|t| smooth_frame(128, 96, t)).collect();
     let enc = encode_pyramid_gop_yuv420_with_q_tuned(&frames, 180, PyramidTuning::default())
@@ -495,6 +502,7 @@ fn pyramid_gop_with_superres_key_decodes_bit_exact() {
 #[test]
 fn temporal_ladder_with_superres_key_decodes_bit_exact() {
     use oxideav_av1::decoder::decode_av1_spec_at_operating_point;
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_temporal_layered_gop_yuv420_with_q;
     let frames: Vec<Yuv420Frame> = (0..6).map(|t| smooth_frame(128, 96, t)).collect();
     let enc = encode_temporal_layered_gop_yuv420_with_q(&frames, 180, 3).expect("ladder encode");
@@ -814,6 +822,7 @@ fn r444_fixture_staging() {
 
     // (3) SVC with superres openers (the spatial_svc witness shape).
     {
+        #[cfg(feature = "encoder")]
         use oxideav_av1::encoder::encode_spatial_layered_gop_yuv420_with_q;
         fn smooth(w: u32, h: u32, t: usize) -> Yuv420Frame {
             smooth_frame(w, h, t)

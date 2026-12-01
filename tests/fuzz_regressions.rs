@@ -4,6 +4,7 @@
 //! panicked the decoder. The contract (same as the `decode` fuzz
 //! target): any byte shape must produce `Ok(..)` or a typed
 //! [`oxideav_av1::Error`] — never a panic, overflow, or hang.
+#![cfg(feature = "decoder")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};

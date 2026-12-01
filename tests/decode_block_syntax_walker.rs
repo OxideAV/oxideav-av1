@@ -59,24 +59,34 @@
 //! * The partition-walker driver [`PartitionWalker::decode_partition_syntax`]
 //!   invokes `decode_block_syntax` at every leaf and propagates the
 //!   stub through the recursion.
+#![cfg(feature = "decoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
+#[cfg(feature = "encoder")]
+use oxideav_av1::BILINEAR;
+#[cfg(feature = "encoder")]
 use oxideav_av1::encoder::block_mode_info::{
     IntrabcArmInputs, write_intra_frame_else_arm, write_intra_frame_intrabc_arm, write_skip,
 };
+#[cfg(feature = "encoder")]
 use oxideav_av1::encoder::symbol_writer::SymbolWriter;
+use oxideav_av1::get_palette_color_context;
 use oxideav_av1::uncompressed_header_tail::{SEG_LVL_GLOBALMV, SEG_LVL_MAX, SEG_LVL_REF_FRAME};
 use oxideav_av1::{
-    BILINEAR, INTERINTRA_MODES, PALETTE_COLORS, V_PRED, get_palette_color_context, interintra_ctx,
-    palette_color_ctx,
+    BLOCK_4X4, BLOCK_8X8, BLOCK_8X16, BLOCK_16X16, DecodedPaletteMap, Error, FrameInterOrderHints,
+    GM_TYPE_IDENTITY, MAX_SEGMENTS, MAX_TX_DEPTH, MAX_VARTX_DEPTH, MotionFieldMvs, PartitionWalker,
+    QuantizerParams, SKIP_CONTEXTS, TX_4X4, TX_8X8, TX_16X16, TX_SIZE_CONTEXTS, TileCdfContext,
+    TileGeometry, WARPEDMODEL_PREC_BITS,
 };
 use oxideav_av1::{
-    BLOCK_4X4, BLOCK_8X8, BLOCK_8X16, BLOCK_16X16, DecodedBlock, DecodedInterFrameModeInfo,
-    DecodedPaletteMap, Error, FrameInterOrderHints, GM_TYPE_IDENTITY, InterFrameContext,
-    MAX_SEGMENTS, MAX_TX_DEPTH, MAX_VARTX_DEPTH, MotionFieldMvs, PartitionWalker, QuantizerParams,
-    SKIP_CONTEXTS, SymbolDecoder, TX_4X4, TX_8X8, TX_16X16, TX_SIZE_CONTEXTS, TileCdfContext,
-    TileDecodeParams, TileGeometry, WARPEDMODEL_PREC_BITS,
+    DecodedBlock, DecodedInterFrameModeInfo, InterFrameContext, SymbolDecoder, TileDecodeParams,
 };
+use oxideav_av1::{INTERINTRA_MODES, PALETTE_COLORS, V_PRED, interintra_ctx, palette_color_ctx};
 
+#[cfg(feature = "encoder")]
 /// §5.9.14 `FeatureEnabled` table with segment 0's `SEG_LVL_REF_FRAME`
 /// slot active — the r394 per-segment shape of the retired
 /// `seg_ref_frame_active = true` scalar the §5.11.20 / §5.11.25
@@ -87,6 +97,7 @@ fn seg_ref_frame_active_table() -> [[bool; SEG_LVL_MAX]; MAX_SEGMENTS] {
     t
 }
 
+#[cfg(feature = "encoder")]
 /// §5.9.14 `FeatureData` table with segment 0's `SEG_LVL_REF_FRAME`
 /// value set to `data` (a `RefFrame` ordinal; `1 = LAST_FRAME`).
 fn seg_ref_frame_data_table(data: i16) -> [[i16; SEG_LVL_MAX]; MAX_SEGMENTS] {
@@ -95,6 +106,7 @@ fn seg_ref_frame_data_table(data: i16) -> [[i16; SEG_LVL_MAX]; MAX_SEGMENTS] {
     t
 }
 
+#[cfg(feature = "encoder")]
 /// §5.9.14 `FeatureEnabled` table with segment 0's `SEG_LVL_GLOBALMV`
 /// slot active.
 fn seg_globalmv_active_table() -> [[bool; SEG_LVL_MAX]; MAX_SEGMENTS] {
@@ -103,6 +115,7 @@ fn seg_globalmv_active_table() -> [[bool; SEG_LVL_MAX]; MAX_SEGMENTS] {
     t
 }
 
+#[cfg(feature = "encoder")]
 /// Helper for r173 `decode_inter_frame_mode_info` tests: builds the
 /// §5.9.24 identity-default `gm_params` table
 /// (`gm_params[ref][2] = gm_params[ref][5] = 1 <<
@@ -117,6 +130,7 @@ fn identity_gm_params() -> [[i32; 6]; 8] {
     params
 }
 
+#[cfg(feature = "encoder")]
 /// Helper: force the §5.11.11 skip CDF to deterministically return
 /// `symbol` on every context — every test below uses this to gate
 /// the otherwise-stochastic read.
@@ -139,6 +153,7 @@ fn walker_n(n: u32) -> PartitionWalker {
     PartitionWalker::new(n, n, geom).unwrap()
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 baseline path: a single keyframe / intra-only block at the
 /// frame origin (`BLOCK_8X8`) with:
 ///   * `frame_is_intra = true` ⇒ §5.11.6 routes to intra arm
@@ -292,6 +307,7 @@ fn decode_block_syntax_reaches_compute_prediction_stub_after_intra_mode_info() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 prologue: `HasChroma` three-arm dispatch on a `BLOCK_4X4`
 /// block (bh4 = bw4 = 1). Drive the walker against the three regimes:
 ///   * subsampling_y = 1, MiRow even ⇒ HasChroma = false (arm 1)
@@ -442,6 +458,7 @@ fn decode_block_syntax_prologue_has_chroma_three_arm_dispatch() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.6 inter-frame arm: `frame_is_intra = false` ⇒ the §5.11.18
 /// `inter_frame_mode_info()` stub fires with no bitstream consumed
 /// (other than the §5.11.5 prologue, which doesn't read bits).
@@ -507,6 +524,7 @@ fn decode_block_syntax_inter_frame_arm_returns_stub() {
     assert!(walker.blocks().is_empty());
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.7 `intra_segment_id` pre-skip arm gates the skip-mode read
 /// in spec order: the segment_id reading happens BEFORE the
 /// `read_skip()`. With `segmentation_enabled = true`,
@@ -567,6 +585,7 @@ fn decode_block_syntax_intra_pre_skip_arm_reaches_stub() {
     assert_eq!(walker.mi_sizes()[mi_cols + 1], BLOCK_8X8);
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 caller-bug detection: out-of-range `sub_size` /
 /// `mi_row` / `mi_col` returns [`Error::PartitionWalkOutOfRange`]
 /// without entering the §5.11.6 dispatch.
@@ -690,6 +709,7 @@ fn decode_block_syntax_rejects_out_of_range() {
     assert_eq!(r, Err(Error::PartitionWalkOutOfRange));
 }
 
+#[cfg(feature = "encoder")]
 /// `decode_partition_syntax` driver wires `decode_block_syntax` into
 /// the §5.11.4 partition tree. With a 16×16 mi-grid, BLOCK_16X16
 /// superblock, and the partition CDF forced via default to a
@@ -765,6 +785,7 @@ fn decode_partition_syntax_routes_leaf_through_decode_block_syntax() {
     assert_eq!(blocks[0].sub_size, BLOCK_4X4);
 }
 
+#[cfg(feature = "encoder")]
 /// `decode_partition_syntax` with `r >= MiRows` short-circuits to
 /// `return 0` per §5.11.4 line 1 — no decode_block_syntax call, no
 /// stub, no error.
@@ -822,6 +843,7 @@ fn decode_partition_syntax_out_of_grid_short_circuits() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r342: `decode_tile_syntax` drives the §5.11.2 superblock loop across
 /// a whole tile, reconstructing every leaf's intra prediction + residual
 /// into `CurrFrame[plane]`. On a 16×16 intra keyframe (one 64×64
@@ -897,6 +919,7 @@ fn decode_tile_syntax_reconstructs_intra_tile_into_curr_frame() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// Helper: walk one 16×16 intra keyframe tile (skip-forced, no
 /// residual) so the walker's §7.12.3 `CurrFrame[plane]` buffers + the
 /// §5.11 per-mi grids the §7.14 bridge reads are all populated. Returns
@@ -943,6 +966,7 @@ fn walk_flat_intra_16x16_tile() -> PartitionWalker {
     walker
 }
 
+#[cfg(feature = "encoder")]
 /// Extract the walker's §7.12.3 `CurrFrame[plane]` buffers into owned
 /// `(rows, cols, Vec<i32>)` triples the §7.14 [`oxideav_av1::loop_filter::PlaneBuffer`]
 /// driver can borrow mutably.
@@ -961,6 +985,7 @@ fn extract_curr_planes(walker: &PartitionWalker) -> Vec<(u32, u32, Vec<i32>)> {
         .collect()
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14 deblock bridge — `loop_filter_level == 0` is a frame-scope
 /// identity (av1-spec p.307 line 16961 / line 11423 `If
 /// loop_filter_level[0] != 0 || loop_filter_level[1] != 0`). The bridge
@@ -994,6 +1019,7 @@ fn loop_filter_bridge_level_zero_is_identity() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14 deblock bridge on a flat (DC = 128 everywhere) frame — a
 /// non-zero `loop_filter_level` still produces no sample change because
 /// the §7.14.6 filter mask never fires when every neighbour pair is
@@ -1053,6 +1079,7 @@ fn loop_filter_bridge_flat_frame_invariant_under_nonzero_level() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// r378 §7.14.4 `delta_lf_multi == 1` deblock now **runs** (no longer
 /// refused) reading the walker's per-mi `DeltaLFs[][][]` snapshot. On a
 /// flat reconstructed field the §7.14.6 filter mask never fires (every
@@ -1099,6 +1126,7 @@ fn loop_filter_bridge_delta_lf_multi_runs_invariant_on_flat_field() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// End-to-end §7.4 in-loop filter ORDER: §7.14 deblock → §7.15 CDEF →
 /// §7.17 loop-restoration, driven entirely from one walker's persisted
 /// §5.11 grids through the three bridges
@@ -1238,6 +1266,7 @@ fn in_loop_filter_chain_deblock_cdef_lr_identity_on_flat_frame() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14.2 `isTxEdge` gating through the bridge: the skip-forced walk
 /// collapses the 16×16 tile into a single BLOCK_16X16 leaf with a single
 /// TX_16X16 luma transform (verified below), so the ONLY luma transform
@@ -1386,6 +1415,7 @@ fn decoded_palette_map_public_api_smoke() {
     assert_eq!(map, map.clone());
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 prologue: `BLOCK_8X16` at (0, 0) has bw4 = 2, bh4 = 4
 /// (`Num_4x4_Blocks_*` per §9.3). With no sub-sampling, neither
 /// chroma fix-up arm fires, so AvailUChroma = AvailU = false (frame
@@ -1462,6 +1492,7 @@ fn decode_block_syntax_block_8x16_grid_fill_footprint() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 prologue: `BLOCK_16X16` at (0, 0) has bw4 = bh4 = 4. With
 /// `cdef_bits = 2` the §5.11.56 read consumes two literal bits.
 /// We test that the stub still fires after the cdef literal read.
@@ -1567,6 +1598,7 @@ fn force_n_ary_cdf(slots: usize, symbol: u8) -> Vec<u16> {
     row
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.15 `Lossless` short-circuit: when the segment is lossless,
 /// `TxSize = TX_4X4` with no symbol read regardless of TxMode or
 /// MiSize.
@@ -1652,6 +1684,7 @@ fn read_block_tx_size_block_4x4_skips_tx_depth_read() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.15 `TX_MODE_SELECT` with rigged `tx_depth = 0`: TxSize stays
 /// at `maxRectTxSize`. For BLOCK_16X16 that's TX_16X16. The Default
 /// Tx16x16Cdf row is selected (Max_Tx_Depth[BLOCK_16X16] = 2 ⇒
@@ -1773,6 +1806,7 @@ fn read_block_tx_size_tx_mode_select_depth_two_splits_twice() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.16 inter-arm: `TX_MODE_SELECT && MiSize > BLOCK_4X4 &&
 /// is_inter && !skip && !Lossless` enters the §5.11.17
 /// `read_var_tx_size` recursion (landed in r168). With both
@@ -1889,6 +1923,7 @@ fn read_block_tx_size_rejects_out_of_range() {
     assert_eq!(r, Err(Error::PartitionWalkOutOfRange));
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.5 walker: with `tx_mode_select = true` and the §5.11.16
 /// reader's rigged `tx_depth = 0`, the integrated walker completes
 /// `decode_intra_frame_mode_info_prefix` plus `decode_intra_frame_y_mode`
@@ -1977,6 +2012,7 @@ fn decode_block_syntax_with_tx_mode_select_reaches_compute_prediction() {
 // `InterTxSizes[]` over the `(h4, w4)` sub-block footprint.
 // ===================================================================
 
+#[cfg(feature = "encoder")]
 /// §5.11.17 base case: `txSz == TX_4X4` short-circuits the
 /// `txfm_split` read (the spec body sets `txfm_split = 0` directly,
 /// no S() read) and stamps `InterTxSizes[]` at the anchor cell.
@@ -2007,6 +2043,7 @@ fn read_var_tx_size_tx_4x4_no_read() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.17 depth cap: `depth == MAX_VARTX_DEPTH` forces
 /// `txfm_split = 0` (no S() read), stamps `InterTxSizes[]` and
 /// returns the input `txSz`.
@@ -2047,6 +2084,7 @@ fn read_var_tx_size_max_depth_no_read() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.17 split path: forcing `txfm_split = 1` enters the
 /// recursion which calls itself with `subTxSz = Split_Tx_Size[ txSz ]`
 /// and `depth + 1`. With both txfm_split CDF rows forcing symbol 1,
@@ -2198,6 +2236,7 @@ fn read_var_tx_size_rejects_out_of_range() {
 // next-round targets).
 // ===================================================================
 
+#[cfg(feature = "encoder")]
 /// Baseline §5.11.18 path: segmentation off, skip_mode_present off,
 /// allow_intrabc off, cdef_bits = 0, read_deltas off, no segmentation
 /// overrides. With the skip CDF rigged to symbol 0 and the is_inter
@@ -2291,6 +2330,7 @@ fn decode_inter_frame_mode_info_surfaces_intra_arm_prologue() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.18 inter arm via §5.11.20 segment-override: with
 /// `seg_ref_frame_active = true` and `seg_ref_frame_is_inter = true`
 /// the §5.11.20 arm 2 forces `is_inter = 1` without S() — driving
@@ -2395,6 +2435,7 @@ fn decode_inter_frame_mode_info_reaches_inter_block_stub() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.18 lines 12-14: with `skip_mode_present = true` and a CDF
 /// forcing `skip_mode = 1`, the walker takes the `skip_mode → skip = 1`
 /// shortcut (no read_skip S()), stamps `Skips[][] = 1`, and the
@@ -2491,6 +2532,7 @@ fn decode_inter_frame_mode_info_skip_mode_forces_skip_and_inter() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.18 segmentation override: with `seg_globalmv_active = true`
 /// the §5.11.20 `read_is_inter` third arm fires (forces is_inter = 1
 /// without S() read).
@@ -2572,6 +2614,7 @@ fn decode_inter_frame_mode_info_seg_globalmv_forces_inter() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// §5.11.18 caller-bug detection: out-of-range arguments surface
 /// `PartitionWalkOutOfRange` before any bit is read.
 #[test]
@@ -2817,10 +2860,8 @@ fn decoded_inter_frame_mode_info_struct_public_api_smoke() {
 // §7.11.2.5 DC_PRED standalone leaf tests.
 // ----------------------------------------------------------------
 
-use oxideav_av1::{
-    BLOCK_4X8, BLOCK_16X8, ComputePredictionReadout, PlanePredictionTask, get_plane_residual_size,
-    predict_intra_dc_pred,
-};
+use oxideav_av1::{BLOCK_4X8, BLOCK_16X8, get_plane_residual_size, predict_intra_dc_pred};
+use oxideav_av1::{ComputePredictionReadout, PlanePredictionTask};
 
 /// §5.11.38 `get_plane_residual_size` table sanity — plane 0 is a
 /// pass-through (luma never sub-samples), and a few §3 spot-checks for
@@ -3431,6 +3472,7 @@ fn compute_prediction_readout_clone_debug_smoke() {
 // !Lossless && !plane` transform_tree arm).
 // =====================================================================
 
+#[cfg(feature = "encoder")]
 /// r190 wire-up: `decode_block_syntax(frame_is_intra = false,
 /// Some(&ctx))` lifts the pre-r190
 /// `Err(Error::DecodeBlockInterFrameUnsupported)` short-circuit and
@@ -3567,6 +3609,7 @@ fn r190_decode_block_syntax_with_inter_ctx_runs_inter_arm_to_completion() {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// r346 end-to-end two-pass inter flow: decode a real single-reference
 /// inter leaf through the §5.11 syntax walk
 /// ([`PartitionWalker::decode_block_syntax`], the seg_globalmv path that
@@ -3581,7 +3624,8 @@ fn r190_decode_block_syntax_with_inter_ctx_runs_inter_arm_to_completion() {
 /// frame's top-left 8×8 window.
 #[test]
 fn r346_two_pass_inter_decode_reconstructs_pixels_from_bitstream() {
-    use oxideav_av1::{LAST_FRAME, PlaneRefSpec, RefFrameStoreEntry};
+    use oxideav_av1::PlaneRefSpec;
+    use oxideav_av1::{LAST_FRAME, RefFrameStoreEntry};
 
     // 2×2 mi walker → an 8×8 luma frame; one BLOCK_8X8 inter leaf covers it.
     let mut walker = walker_n(2);
@@ -3689,6 +3733,7 @@ fn r346_two_pass_inter_decode_reconstructs_pixels_from_bitstream() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r387 in-walk §5.11.33 `compute_prediction()`: the same
 /// single-reference GLOBALMV leaf as
 /// [`r346_two_pass_inter_decode_reconstructs_pixels_from_bitstream`],
@@ -3701,7 +3746,8 @@ fn r346_two_pass_inter_decode_reconstructs_pixels_from_bitstream() {
 /// zero-MV integer-position EIGHTTAP copy of the reference window).
 #[test]
 fn r387_in_walk_inter_prediction_reconstructs_during_decode_block_syntax() {
-    use oxideav_av1::{InterWalkPixels, LAST_FRAME, PlaneRefSpec, RefFrameStoreEntry};
+    use oxideav_av1::{InterWalkPixels, PlaneRefSpec};
+    use oxideav_av1::{LAST_FRAME, RefFrameStoreEntry};
 
     let mut walker = walker_n(2);
     let mut cdfs = TileCdfContext::new_from_defaults();
@@ -3805,6 +3851,7 @@ fn r387_in_walk_inter_prediction_reconstructs_during_decode_block_syntax() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// Helper: force an `N`-symbol CDF (length `N + 1`, last slot = adapt
 /// count) to deterministically decode symbol `0`. The §8.2.6 search
 /// breaks at the first `symbol` whose `cur` falls at/below
@@ -3818,6 +3865,7 @@ fn force_cdf_symbol_zero<const N1: usize>() -> [u16; N1] {
     row
 }
 
+#[cfg(feature = "encoder")]
 /// Helper: force an `N`-symbol CDF (length `N + 1`, last slot = adapt
 /// count) to deterministically decode symbol `k` (in `0..N`). The
 /// §8.2.6 search walks `i = 0, 1, …` and breaks at the first `i` whose
@@ -3836,6 +3884,7 @@ fn force_cdf_symbol_value<const N1: usize>(k: usize) -> [u16; N1] {
     row
 }
 
+#[cfg(feature = "encoder")]
 /// r302 wire-up: `decode_block_syntax(frame_is_intra = false,
 /// Some(&ctx))` surfaces the §5.11.33 `IsInterIntra` verdict on the
 /// returned [`DecodedBlock`]. This test rigs the §5.11.28
@@ -3941,6 +3990,7 @@ fn r302_decode_block_syntax_inter_intra_block_surfaces_is_inter_intra_flag() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r359 helper: decode one `BLOCK_8X8` inter-intra leaf from the
 /// bitstream with `interintra_mode` rigged to `ii_mode`, then run the
 /// §5.11.33 frame-walk bridge against a constant reference plane
@@ -3956,7 +4006,8 @@ fn r302_decode_block_syntax_inter_intra_block_surfaces_is_inter_intra_flag() {
 /// returned pixels depend on `ii_mode` ONLY through the stamped
 /// `interintra_modes` grid.
 fn decode_inter_intra_then_frame_walk(ii_mode: usize, ref_fill: u16) -> Vec<u16> {
-    use oxideav_av1::{PlaneRefSpec, RefFrameStoreEntry};
+    use oxideav_av1::PlaneRefSpec;
+    use oxideav_av1::RefFrameStoreEntry;
 
     let mut walker = walker_n(2);
     let mut cdfs = TileCdfContext::new_from_defaults();
@@ -4057,6 +4108,7 @@ fn decode_inter_intra_then_frame_walk(ii_mode: usize, ref_fill: u16) -> Vec<u16>
     walker.curr_frame(0).unwrap().to_vec()
 }
 
+#[cfg(feature = "encoder")]
 /// r359 end-to-end: the §5.11.33 frame-walk bridge dispatches a real
 /// inter-intra leaf decoded from the bitstream through the §7.11.3.14
 /// blend using the per-cell side-data grids the §5.11.23 cascade now
@@ -4092,6 +4144,7 @@ fn r359_frame_walk_inter_intra_dispatches_from_stamped_mode_grid() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r190 wire-up: `decode_partition_syntax(frame_is_intra = false,
 /// Some(&ctx))` propagates the inter context through the §5.11.4
 /// partition-tree recursion. With `BLOCK_4X4` (below `BLOCK_8X8` ⇒
@@ -4160,6 +4213,7 @@ fn r190_decode_partition_syntax_with_inter_ctx_routes_through_inter_arm() {
     assert_eq!(blocks[0].sub_size, BLOCK_4X4);
 }
 
+#[cfg(feature = "encoder")]
 /// r190: caller passing `frame_is_intra = false, inter_ctx = None`
 /// preserves the pre-r190 short-circuit semantics
 /// (`Err(Error::DecodeBlockInterFrameUnsupported)`). This guards the
@@ -4261,6 +4315,7 @@ fn r190_inter_frame_context_identity_default_matches_spec_identity_warp() {
     assert_eq!(ctx.interpolation_filter, 0 /* EIGHTTAP */);
 }
 
+#[cfg(feature = "encoder")]
 /// r387: the §5.11.18 `is_inter == 0` arm inside an inter frame runs
 /// the §5.11.22 `intra_block_mode_info()` composite to completion
 /// through `decode_block_syntax` — `y_mode` against
@@ -4355,6 +4410,7 @@ fn r387_decode_block_syntax_runs_intra_in_inter_arm_to_completion() {
 // coder and fails the literal assertion).
 // ===================================================================
 
+#[cfg(feature = "encoder")]
 /// r281: §5.11.7 `else` arm full composition — directional luma +
 /// chroma (V_PRED + AngleDeltaY = +2, UVMode = V_PRED + AngleDeltaUV
 /// = -1) round-trips through `decode_block_syntax`, which previously
@@ -4476,6 +4532,7 @@ fn r281_decode_block_syntax_runs_full_else_arm_composition() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r281: §5.11.7 `use_intrabc == 1` arm — `decode_block_syntax` now
 /// runs §7.10.2 `find_mv_stack( 0 )` + the §5.11.26 `assign_mv( 0 )`
 /// intra-block-copy body (previously the MV bits were not consumed).
@@ -4607,6 +4664,7 @@ fn r281_decode_block_syntax_intrabc_arm_runs_mv_chain() {
     );
 }
 
+#[cfg(feature = "encoder")]
 /// r281: §5.11.49 `palette_tokens()` wiring — a DC_PRED luma-palette
 /// block (`PaletteSizeY = 2`, entries `[10, 200]`) makes
 /// `decode_block_syntax` consume the `color_index_map_y`

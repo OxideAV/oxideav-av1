@@ -16,6 +16,11 @@
 //!
 //! The fixture bytes are embedded as hex so the test runs in per-crate
 //! CI without the docs checkout.
+#![cfg(feature = "decoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::decoder::{Frame, SpecFrame, decode_av1_spec};
 
@@ -26,6 +31,7 @@ use oxideav_av1::decoder::{Frame, SpecFrame, decode_av1_spec};
 /// the constrained encoder-mirror path).
 fn assert_public_api_parity(name: &str, ivf: &[u8], spec_frames: &[SpecFrame]) {
     assert_frame_parallel_parity(name, ivf, spec_frames);
+    #[cfg(feature = "registry")]
     assert_registry_stream_params(name, ivf, spec_frames);
     let pub_frames = oxideav_av1::decode_av1(ivf)
         .unwrap_or_else(|e| panic!("{name}: public decode_av1 rejected the fixture: {e:?}"));
@@ -56,7 +62,7 @@ fn assert_public_api_parity(name: &str, ivf: &[u8], spec_frames: &[SpecFrame]) {
 /// put several frames in flight at once.
 fn assert_frame_parallel_parity(name: &str, ivf: &[u8], spec_frames: &[SpecFrame]) {
     use oxideav_av1::decoder::SpecDecodeSession;
-    use oxideav_av1::encoder::ivf::IvfReader;
+    use oxideav_av1::ivf::IvfReader;
     let records = IvfReader::new(ivf)
         .and_then(|r| r.read_all())
         .unwrap_or_else(|e| panic!("{name}: IVF: {e:?}"));
@@ -89,6 +95,7 @@ fn assert_frame_parallel_parity(name: &str, ivf: &[u8], spec_frames: &[SpecFrame
     }
 }
 
+#[cfg(feature = "registry")]
 /// The output shape of a decoded frame as the registry decoder states
 /// it: luma size, plane count and bit depth.
 fn frame_shape(f: &SpecFrame) -> ((u32, u32), usize, u8) {
@@ -99,6 +106,7 @@ fn frame_shape(f: &SpecFrame) -> ((u32, u32), usize, u8) {
     )
 }
 
+#[cfg(feature = "registry")]
 /// r482 — the registry decoder announces every mid-stream shape change
 /// in band: one `Frame::StreamParams` event immediately before the
 /// first frame of each new shape (the frame-size changes of the
@@ -112,7 +120,8 @@ fn frame_shape(f: &SpecFrame) -> ((u32, u32), usize, u8) {
 /// (a player) and, at the widest budget, drained only after the flush
 /// (every frame in flight at once), for worker budgets 1 / 2 / 3 / 8.
 fn assert_registry_stream_params(name: &str, ivf: &[u8], spec_frames: &[SpecFrame]) {
-    use oxideav_av1::encoder::ivf::IvfReader;
+    use oxideav_av1::ivf::IvfReader;
+    #[cfg(feature = "registry")]
     use oxideav_core::{CodecParameters, Decoder, ExecutionContext, Packet, TimeBase};
     let records = IvfReader::new(ivf)
         .and_then(|r| r.read_all())

@@ -179,6 +179,7 @@ impl InterpolationFilter {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// Numeric code from §6.8.9.
     pub fn as_raw(&self) -> u8 {
         match self {
@@ -1346,6 +1347,7 @@ pub const LAST2_FRAME: usize = 2;
 /// `LAST3_FRAME` per §3 — third forward-direction inter reference.
 pub const LAST3_FRAME: usize = 3;
 
+#[cfg(feature = "encoder")]
 /// `GOLDEN_FRAME` per §3 — fourth forward-direction inter reference.
 pub const GOLDEN_FRAME: usize = 4;
 
@@ -1425,6 +1427,7 @@ pub enum WarpModelType {
 }
 
 impl WarpModelType {
+    #[cfg(feature = "encoder")]
     /// The §6.8.18 `GmType` symbol value (0..=3).
     #[must_use]
     pub const fn as_u8(self) -> u8 {
@@ -2108,6 +2111,7 @@ mod tests {
         assert_eq!(filt, InterpolationFilter::Bilinear);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn interpolation_filter_raw_round_trip() {
         for raw in 0u8..4u8 {
@@ -3412,6 +3416,7 @@ mod tests {
         pack_bits(&bits)
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn warp_model_type_symbol_values() {
         // §3 / §6.8.18 symbol values; the §5.9.24 `>= ROTZOOM` /

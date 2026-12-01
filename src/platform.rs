@@ -27,6 +27,7 @@ pub(crate) fn clamp_threads(threads: usize) -> usize {
     if THREADS_AVAILABLE { threads.max(1) } else { 1 }
 }
 
+#[cfg(feature = "decoder")]
 /// A start mark for one decode-stage measurement: a monotonic
 /// `Instant` where the target has a clock, nothing (every reading
 /// zero) on `wasm32-unknown-unknown`.
@@ -36,7 +37,9 @@ pub(crate) struct StageClock {
     start: std::time::Instant,
 }
 
+#[cfg(feature = "decoder")]
 impl StageClock {
+    #[cfg(feature = "decoder")]
     /// Mark "now".
     #[inline]
     pub(crate) fn now() -> Self {
@@ -46,6 +49,7 @@ impl StageClock {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Wall time since [`Self::now`] (`Duration::ZERO` without a
     /// clock).
     #[inline]
@@ -72,6 +76,7 @@ mod tests {
         assert_eq!(clamp_threads(8), if THREADS_AVAILABLE { 8 } else { 1 });
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn stage_clock_is_monotonic() {
         let c = StageClock::now();

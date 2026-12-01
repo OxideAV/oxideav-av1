@@ -16,6 +16,8 @@
 //! per-config bytes + PSNR under both variants, a CSV
 //! (`cdef_ab.csv`), and the cdef-on IVF + display-order recon YUV of
 //! every config for external black-box decoder validation.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

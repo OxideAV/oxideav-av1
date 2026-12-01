@@ -11,6 +11,12 @@
 //! same pairings is exercised during the round via the
 //! `OXIDEAV_AV1_R427_FIXDIR` dump below and pinned in
 //! `fixture_conformance.rs`.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{
@@ -208,6 +214,7 @@ fn key_monochrome_round_trips_all_depths() {
 /// routes through the same core).
 #[test]
 fn key_8bit_420_general_entry_matches_legacy_bytes() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{Yuv420Frame, encode_key_frame_yuv420_with_q};
     let (w, h) = (96u32, 80u32);
     let mut legacy = Yuv420Frame::filled(w, h, 128);
@@ -341,6 +348,7 @@ fn r427_format_matrix_fixture_dump() {
 /// must hold at any depth/format exactly like the flat GOP.
 #[test]
 fn pyramid_round_trips_at_new_pairings() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_pyramid_gop_yuv_with_q;
     for &(bd, fmt) in &[(10u8, ChromaFormat::Yuv420), (8u8, ChromaFormat::Yuv444)] {
         let frames: Vec<YuvFrame> = (0..5)
@@ -411,6 +419,7 @@ fn pyramid_round_trips_at_new_pairings() {
 /// driver byte-exact against the encoder reconstruction.
 #[test]
 fn segmented_gop_round_trips_above_8bit() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{GopTuning, encode_gop_yuv_seg_extras_tuned};
     for &(bd, fmt) in &[
         (10u8, ChromaFormat::Yuv420),

@@ -1515,7 +1515,22 @@
 //! [`Error::NotImplemented`].
 
 #![warn(missing_debug_implementations)]
+// A single-half build leaves some shared-module imports without a user
+// (the items they name are compiled, their callers are not); the lint
+// stays on for the default build, which keeps the import lists tidy.
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder")),
+    allow(unused_imports)
+)]
 
+#[cfg(not(any(feature = "decoder", feature = "encoder")))]
+compile_error!(
+    "oxideav-av1: enable at least one of the `decoder` / `encoder` features \
+     (both are in `default`; with `default-features = false` name the half you need, \
+     e.g. `features = [\"decoder\"]`)"
+);
+
+#[cfg(feature = "registry")]
 use oxideav_core::RuntimeContext;
 
 pub mod annexb;
@@ -1527,7 +1542,9 @@ pub mod cdef;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
 pub mod cdf;
+#[cfg(feature = "decoder")]
 pub mod decoder;
+#[cfg(feature = "encoder")]
 pub mod encoder;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
@@ -1539,6 +1556,7 @@ pub mod frame_header;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
 pub mod inter_pred;
+pub mod ivf;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
 pub mod loop_filter;
@@ -1552,6 +1570,7 @@ mod platform;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
 pub mod qmatrix;
+#[cfg(feature = "registry")]
 pub mod registry;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
@@ -1567,7 +1586,11 @@ pub mod superres;
 pub mod symbol_decoder;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
+pub mod tile_group;
+// internal — exposed for tests/fuzz; not part of the stable API
+#[doc(hidden)]
 pub mod tile_info;
+#[cfg(feature = "decoder")]
 pub mod tile_list;
 // internal — exposed for tests/fuzz; not part of the stable API
 #[doc(hidden)]
@@ -1617,20 +1640,19 @@ pub use cdf::{
     DEFAULT_TX_64X64_CDF, DEFAULT_TXB_SKIP_CDF, DEFAULT_TXFM_SPLIT_CDF, DEFAULT_UNI_COMP_REF_CDF,
     DEFAULT_UV_MODE_CFL_ALLOWED_CDF, DEFAULT_UV_MODE_CFL_NOT_ALLOWED_CDF, DEFAULT_WEDGE_INDEX_CDF,
     DEFAULT_WEDGE_INTER_INTRA_CDF, DEFAULT_Y_MODE_CDF, DEFAULT_ZERO_MV_CDF, DELTA_LF_SMALL,
-    DELTA_Q_SMALL, DIRECTIONAL_MODES, DRL_MODE_CONTEXTS, DecodedBlock, DecodedBlockRecord,
-    DecodedInterBlockModeInfo, DecodedInterFrameModeInfo, DecodedPaletteMap, EOB_COEF_CONTEXTS,
-    EXT_PARTITION_TYPES, FILTER_INTRA_MODE_TO_INTRA_DIR, FLIPADST_ADST, FLIPADST_DCT,
-    FLIPADST_FLIPADST, FRAME_LF_COUNT, FWD_REFS, FindMvStackResult, FrameInterOrderHints, H_ADST,
-    H_DCT, H_FLIPADST, IDTX, INTER_TX_TYPE_SET1_SIZES, INTER_TX_TYPE_SET3_SIZES, INTERINTRA_MODES,
-    INTERP_FILTER_CONTEXTS, INTERP_FILTER_NONE, INTERP_FILTERS, INTRA_FILTER_MODES,
-    INTRA_MODE_CONTEXT, INTRA_MODE_CONTEXTS, INTRA_MODES, INTRA_TX_TYPE_SET1_SIZES,
-    INTRA_TX_TYPE_SET2_SIZES, INTRABC_DELAY_PIXELS, IS_INTER_CONTEXTS, InterFrameContext,
-    InterWalkPixels, IntraFrameModeInfoPrefix, LEVEL_CONTEXTS, MAG_REF_OFFSET_WITH_TX_CLASS,
-    MAX_ANGLE_DELTA, MAX_TX_DEPTH, MAX_TX_DEPTH_TABLE, MAX_TX_SIZE_RECT, MAX_VARTX_DEPTH,
-    MI_HEIGHT_LOG2, MI_SIZE, MI_SIZE_LOG2, MI_WIDTH_LOG2, MODE_TO_TXFM, MOTION_MODES, MV_CLASSES,
-    MV_COMPS, MV_CONTEXTS, MV_INTRABC_CONTEXT, MV_JOINTS, MV_OFFSET_BITS, NEW_MV_CONTEXTS,
-    NUM_4X4_BLOCKS_HIGH, NUM_4X4_BLOCKS_WIDE, NUM_BASE_LEVELS, PALETTE_BLOCK_SIZE_CONTEXTS,
-    PALETTE_COLOR_CONTEXT, PALETTE_COLOR_CONTEXTS, PALETTE_COLOR_HASH_MULTIPLIERS, PALETTE_COLORS,
+    DELTA_Q_SMALL, DIRECTIONAL_MODES, DRL_MODE_CONTEXTS, DecodedBlockRecord, DecodedPaletteMap,
+    EOB_COEF_CONTEXTS, EXT_PARTITION_TYPES, FILTER_INTRA_MODE_TO_INTRA_DIR, FLIPADST_ADST,
+    FLIPADST_DCT, FLIPADST_FLIPADST, FRAME_LF_COUNT, FWD_REFS, FindMvStackResult,
+    FrameInterOrderHints, H_ADST, H_DCT, H_FLIPADST, IDTX, INTER_TX_TYPE_SET1_SIZES,
+    INTER_TX_TYPE_SET3_SIZES, INTERINTRA_MODES, INTERP_FILTER_CONTEXTS, INTERP_FILTER_NONE,
+    INTERP_FILTERS, INTRA_FILTER_MODES, INTRA_MODE_CONTEXT, INTRA_MODE_CONTEXTS, INTRA_MODES,
+    INTRA_TX_TYPE_SET1_SIZES, INTRA_TX_TYPE_SET2_SIZES, INTRABC_DELAY_PIXELS, IS_INTER_CONTEXTS,
+    LEVEL_CONTEXTS, MAG_REF_OFFSET_WITH_TX_CLASS, MAX_ANGLE_DELTA, MAX_TX_DEPTH,
+    MAX_TX_DEPTH_TABLE, MAX_TX_SIZE_RECT, MAX_VARTX_DEPTH, MI_HEIGHT_LOG2, MI_SIZE, MI_SIZE_LOG2,
+    MI_WIDTH_LOG2, MODE_TO_TXFM, MOTION_MODES, MV_CLASSES, MV_COMPS, MV_CONTEXTS,
+    MV_INTRABC_CONTEXT, MV_JOINTS, MV_OFFSET_BITS, NEW_MV_CONTEXTS, NUM_4X4_BLOCKS_HIGH,
+    NUM_4X4_BLOCKS_WIDE, NUM_BASE_LEVELS, PALETTE_BLOCK_SIZE_CONTEXTS, PALETTE_COLOR_CONTEXT,
+    PALETTE_COLOR_CONTEXTS, PALETTE_COLOR_HASH_MULTIPLIERS, PALETTE_COLORS,
     PALETTE_MAX_COLOR_CONTEXT_HASH, PALETTE_NUM_NEIGHBORS, PALETTE_SIZES, PALETTE_UV_MODE_CONTEXTS,
     PALETTE_Y_MODE_CONTEXTS, PARTITION_CONTEXTS, PARTITION_HORZ, PARTITION_HORZ_4,
     PARTITION_HORZ_A, PARTITION_HORZ_B, PARTITION_NONE, PARTITION_SPLIT, PARTITION_SUBSIZE,
@@ -1646,18 +1668,23 @@ pub use cdf::{
     TX_SET_TYPES_INTER, TX_SET_TYPES_INTRA, TX_SIZE_CONTEXTS, TX_SIZE_SQR_UP, TX_SIZES,
     TX_SIZES_ALL, TX_TYPE_IN_SET_INTER, TX_TYPE_IN_SET_INTRA, TX_TYPES, TX_TYPES_INTRA_SET1,
     TX_TYPES_INTRA_SET2, TX_TYPES_SET2, TX_TYPES_SET3, TX_WIDTH, TX_WIDTH_LOG2, TXB_SKIP_CONTEXTS,
-    TXFM_PARTITION_CONTEXTS, TileCdfContext, TileDecodeParams, TileGeometry, UNIDIR_COMP_REFS,
+    TXFM_PARTITION_CONTEXTS, TileCdfContext, TileGeometry, UNIDIR_COMP_REFS,
     UV_INTRA_MODES_CFL_ALLOWED, UV_INTRA_MODES_CFL_NOT_ALLOWED, V_ADST, V_DCT, V_FLIPADST, V_PRED,
     WEDGE_TYPES, ZERO_MV_CONTEXTS, block_height, block_width, cfl_alpha_u_ctx, cfl_alpha_v_ctx,
     coeff_cdf_q_ctx, compound_mode_ctx, compute_tx_type, find_tx_size, get_br_ctx,
-    get_coeff_base_ctx, get_coeff_base_eob_ctx, get_palette_color_context, get_segment_id,
-    get_tx_class, inter_tx_type_set, interintra_ctx, interp_filter_ctx, intra_dir, intra_mode_ctx,
-    intra_tx_type_set, is_inter_ctx, is_tx_type_in_set, mi_height_log2, mi_width_log2, mv_ctx,
-    neg_deinterleave, num_4x4_blocks_high, num_4x4_blocks_wide,
-    palette_color_context_from_neighbors, palette_color_ctx, palette_tokens_args,
-    palette_tokens_plane, palette_uv_mode_ctx, palette_y_mode_ctx, partition_ctx,
+    get_coeff_base_ctx, get_coeff_base_eob_ctx, get_segment_id, get_tx_class, inter_tx_type_set,
+    interintra_ctx, interp_filter_ctx, intra_dir, intra_mode_ctx, intra_tx_type_set, is_inter_ctx,
+    is_tx_type_in_set, mi_height_log2, mi_width_log2, num_4x4_blocks_high, num_4x4_blocks_wide,
+    palette_color_ctx, palette_tokens_args, palette_uv_mode_ctx, palette_y_mode_ctx, partition_ctx,
     partition_subsize, ref_count_ctx, segment_id_ctx, size_group, skip_ctx, skip_mode_ctx,
     split_or_horz_cdf, split_or_vert_cdf, tx_depth_ctx, txfm_split_ctx,
+};
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use cdf::{
+    DecodedBlock, DecodedInterBlockModeInfo, DecodedInterFrameModeInfo, InterFrameContext,
+    InterWalkPixels, IntraFrameModeInfoPrefix, TileDecodeParams, get_palette_color_context, mv_ctx,
+    neg_deinterleave, palette_color_context_from_neighbors, palette_tokens_plane,
 };
 #[doc(hidden)]
 pub use cdf::{
@@ -1677,8 +1704,11 @@ pub use cdf::{
 // aggregate, plus the §5.11.28 / §5.11.29 readout aggregates exposed
 // alongside (each `DecodedInterBlockModeInfo` field references them).
 #[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use cdf::BILINEAR;
+#[doc(hidden)]
 pub use cdf::{
-    BILINEAR, CompoundTypeReadout, EIGHTTAP, EIGHTTAP_SHARP, EIGHTTAP_SMOOTH, InterIntraReadout,
+    CompoundTypeReadout, EIGHTTAP, EIGHTTAP_SHARP, EIGHTTAP_SMOOTH, InterIntraReadout,
     InterpolationFilterReadout, SWITCHABLE,
 };
 // r179: §5.11.39 `coeffs` per-TU readout aggregate ([`cdf::CoefficientsReadout`])
@@ -1692,10 +1722,10 @@ pub use cdf::CoefficientsReadout;
 // ([`cdf::predict_intra_dc_pred`]) and the §5.11.38
 // `get_plane_residual_size` / `SUBSAMPLED_SIZE` helpers.
 #[doc(hidden)]
-pub use cdf::{
-    COMPUTE_PRED_MODE_INTER, ComputePredictionReadout, PlanePredictionTask, SUBSAMPLED_SIZE,
-    get_plane_residual_size, predict_intra_dc_pred,
-};
+#[cfg(feature = "decoder")]
+pub use cdf::{COMPUTE_PRED_MODE_INTER, ComputePredictionReadout, PlanePredictionTask};
+#[doc(hidden)]
+pub use cdf::{SUBSAMPLED_SIZE, get_plane_residual_size, predict_intra_dc_pred};
 // r186: §7.11.2.4 step-10 V_PRED + step-11 H_PRED sample-generation
 // leaves admitted to the dispatcher alongside DC_PRED; plus the
 // `DC_PRED` / `H_PRED` named §6.10.x intra-mode ordinals (`V_PRED`
@@ -1710,6 +1740,7 @@ pub use cdf::{
 // sample-generation leaf that consumes the §5.11.49 `ColorMap{Y,UV}`
 // index map (surfaced on `DecodedBlock` in r325) plus the §5.11.46
 // `PaletteColors{Y,U,V}[ ]` table to write palette-predicted samples.
+#[cfg(feature = "decoder")]
 #[doc(hidden)]
 pub use cdf::predict_palette;
 // r187: §7.11.2.2 PAETH_PRED + §7.11.2.6 SMOOTH / SMOOTH_V /
@@ -1757,7 +1788,10 @@ pub use cdf::{
 // through [`cdf::PartitionWalker::residual`], plus the §5.11.37
 // per-plane transform-size lookup [`cdf::get_tx_size`].
 #[doc(hidden)]
-pub use cdf::{ResidualReadout, ResidualTuTask, get_tx_size};
+pub use cdf::get_tx_size;
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use cdf::{ResidualReadout, ResidualTuTask};
 // r183: §7.12.2 dequantization-function tables + helpers + §7.12.3
 // step-1 dequantization loop ([`cdf::dequantize_step1`]) + §5.11.47
 // `transform_type` per-TU S() reader ([`cdf::PartitionWalker::transform_type`])
@@ -1769,12 +1803,17 @@ pub use cdf::{ResidualReadout, ResidualTuTask, get_tx_size};
 // `base_q_idx` / segmentation / `delta_q_*` / `using_qmatrix` state
 // the dispatcher needs.
 #[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use cdf::dequantize_step1;
+#[doc(hidden)]
 pub use cdf::{
-    AC_QLOOKUP, DC_QLOOKUP, QuantizerParams, ResidualContext, TX_TYPE_INTER_INV_SET1,
-    TX_TYPE_INTER_INV_SET2, TX_TYPE_INTER_INV_SET3, TX_TYPE_INTRA_INV_SET1, TX_TYPE_INTRA_INV_SET2,
-    TransformTypeReadout, ac_q, dc_q, dequant_denom, dequantize_step1, get_ac_quant, get_dc_quant,
-    get_qindex,
+    AC_QLOOKUP, DC_QLOOKUP, QuantizerParams, TX_TYPE_INTER_INV_SET1, TX_TYPE_INTER_INV_SET2,
+    TX_TYPE_INTER_INV_SET3, TX_TYPE_INTRA_INV_SET1, TX_TYPE_INTRA_INV_SET2, ac_q, dc_q,
+    dequant_denom, get_ac_quant, get_dc_quant, get_qindex,
 };
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use cdf::{ResidualContext, TransformTypeReadout};
 // r182: §7.13 inverse transform (av1-spec p.295-307) — the
 // `inverse_transform_2d` 2D dispatcher consumes the §7.12.3 step-1
 // `Dequant[][]` buffer (placeholder identity-dequant of `Quant[]`
@@ -1794,9 +1833,12 @@ pub use frame_header::{
 #[doc(hidden)]
 pub use obu::{ObuDescriptor, ObuIter, ObuType, parse_leb128, parse_obu};
 #[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use sequence_header::parse_sequence_header;
+#[doc(hidden)]
 pub use sequence_header::{
     ColorConfig, DecoderModelInfo, OperatingParametersInfo, OperatingPoint, SequenceHeader,
-    TimingInfo, parse_sequence_header,
+    TimingInfo,
 };
 #[doc(hidden)]
 pub use superres::{
@@ -1805,6 +1847,7 @@ pub use superres::{
     SUPERRES_SCALE_MASK, SuperresError, SuperresFrameContext, UPSCALE_FILTER, upscale_frame,
     upscale_plane, upscale_sample,
 };
+#[cfg(feature = "decoder")]
 #[doc(hidden)]
 pub use symbol_decoder::SymbolDecoder;
 #[doc(hidden)]
@@ -1812,12 +1855,15 @@ pub use tile_info::{
     MAX_TILE_AREA, MAX_TILE_COLS, MAX_TILE_ROWS, MAX_TILE_WIDTH, TileInfo, parse_tile_info,
 };
 #[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use transform::inverse_transform_2d;
+#[doc(hidden)]
 pub use transform::{
     COS128_LOOKUP, SINPI_1_9, SINPI_2_9, SINPI_3_9, SINPI_4_9, TRANSFORM_ROW_SHIFT, brev,
     butterfly_b, butterfly_h, clip3, cos128, inverse_adst, inverse_adst_input_permute,
     inverse_adst_output_permute, inverse_adst4, inverse_adst8, inverse_adst16, inverse_dct,
     inverse_dct_permute, inverse_identity, inverse_identity4, inverse_identity8,
-    inverse_identity16, inverse_identity32, inverse_transform_2d, inverse_wht4, round2, sin128,
+    inverse_identity16, inverse_identity32, inverse_wht4, round2, sin128,
 };
 // r189: §7.11.3 Inter prediction process (av1-spec p.257-265) —
 // translational single-reference MC kernel. Three sample-generation
@@ -1861,26 +1907,38 @@ pub use transform::{
 #[doc(hidden)]
 pub use cdef::{
     CDEF_DIRECTIONS, CDEF_PRI_TAPS, CDEF_SEC_TAPS, CDEF_UV_DIR, CdefFrameContext, DIV_TABLE,
-    cdef_block, cdef_direction, cdef_filter_block, cdef_frame, constrain,
+    cdef_direction, cdef_filter_block, constrain,
 };
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use cdef::{cdef_block, cdef_frame};
 #[doc(hidden)]
 pub use film_grain::{
     GrainArrays, LUMA_GRAIN_H, LUMA_GRAIN_W, MC_IDENTITY, RandomRegister, ScalingLut,
     add_noise_synthesis, film_grain_synthesis, generate_grain, scale_lut, scaling_lookup_init,
 };
 #[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use inter_pred::COMPOUND_INTRA;
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use inter_pred::PlaneRefSpec;
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use inter_pred::reconstruct_inter_intra_from_dispatch;
+#[doc(hidden)]
 pub use inter_pred::{
-    COMPOUND_AVERAGE, COMPOUND_DIFFWTD, COMPOUND_DISTANCE, COMPOUND_INTRA, COMPOUND_WEDGE,
-    CompoundParams, DIV_LUT, DIV_LUT_BITS, DIV_LUT_NUM, DIV_LUT_PREC_BITS, DistanceWeights,
-    Divisor, EIGHTTAP_4TAP, EIGHTTAP_SMOOTH_4TAP, FILTER_BITS as INTER_FILTER_BITS,
-    GridObmcContext, GridWarpContext, II_DC_PRED, II_H_PRED, II_SMOOTH_PRED, II_V_PRED,
-    II_WEIGHTS_1D, InterIntraLeaf, InterIntraModeInfo, InterIntraWedgeModeInfo, InterModeInfo,
-    InterModeInfoGrid, LEAST_SQUARES_SAMPLES_MAX as INTER_LEAST_SQUARES_SAMPLES_MAX, LS_MV_MAX,
-    LocalWarp, MASK_MASTER_SIZE, MAX_FRAME_DISTANCE, MAX_SB_SIZE, MvScale, ObmcNeighbour,
-    ObmcParams, PlaneReconContext, PlaneRefSpec, PredictInterRef, QUANT_DIST_LOOKUP,
-    QUANT_DIST_WEIGHT, REF_SCALE_SHIFT, RefFrameStoreEntry, RoundingVars, SCALE_SUBPEL_BITS,
-    SUBPEL_BITS, SUBPEL_FILTERS, SUBPEL_MASK, ShearParams, USE_WARP_GLOBAL, USE_WARP_LOCAL,
-    WARP_PARAM_REDUCE_BITS, WARP_WARPEDMODEL_PREC_BITS, WARPED_FILTERS, WARPEDDIFF_PREC_BITS,
+    COMPOUND_AVERAGE, COMPOUND_DIFFWTD, COMPOUND_DISTANCE, COMPOUND_WEDGE, CompoundParams, DIV_LUT,
+    DIV_LUT_BITS, DIV_LUT_NUM, DIV_LUT_PREC_BITS, DistanceWeights, Divisor, EIGHTTAP_4TAP,
+    EIGHTTAP_SMOOTH_4TAP, FILTER_BITS as INTER_FILTER_BITS, GridObmcContext, GridWarpContext,
+    II_DC_PRED, II_H_PRED, II_SMOOTH_PRED, II_V_PRED, II_WEIGHTS_1D, InterIntraLeaf,
+    InterIntraModeInfo, InterIntraWedgeModeInfo, InterModeInfo, InterModeInfoGrid,
+    LEAST_SQUARES_SAMPLES_MAX as INTER_LEAST_SQUARES_SAMPLES_MAX, LS_MV_MAX, LocalWarp,
+    MASK_MASTER_SIZE, MAX_FRAME_DISTANCE, MAX_SB_SIZE, MvScale, ObmcNeighbour, ObmcParams,
+    PlaneReconContext, PredictInterRef, QUANT_DIST_LOOKUP, QUANT_DIST_WEIGHT, REF_SCALE_SHIFT,
+    RefFrameStoreEntry, RoundingVars, SCALE_SUBPEL_BITS, SUBPEL_BITS, SUBPEL_FILTERS, SUBPEL_MASK,
+    ShearParams, USE_WARP_GLOBAL, USE_WARP_LOCAL, WARP_PARAM_REDUCE_BITS,
+    WARP_WARPEDMODEL_PREC_BITS, WARPED_FILTERS, WARPEDDIFF_PREC_BITS,
     WARPEDMODEL_NONDIAGAFFINE_CLAMP, WARPEDMODEL_TRANS_CLAMP, WARPEDPIXEL_PREC_SHIFTS, WEDGE_BITS,
     WEDGE_CODEBOOK, WEDGE_DIRECTIONS, WEDGE_HORIZONTAL, WEDGE_MASTER_OBLIQUE_EVEN,
     WEDGE_MASTER_OBLIQUE_ODD, WEDGE_MASTER_VERTICAL, WEDGE_OBLIQUE27, WEDGE_OBLIQUE63,
@@ -1890,15 +1948,26 @@ pub use inter_pred::{
     mask_blend, mask_blend_interintra, master_mask_table, motion_vector_scaling, predict_inter,
     reconstruct_inter_block, reconstruct_inter_block_interintra, reconstruct_inter_block_obmc,
     reconstruct_inter_block_warp, reconstruct_inter_frame, reconstruct_inter_intra_block,
-    reconstruct_inter_intra_from_dispatch, resolve_divisor, rounding_variables,
-    select_interp_filter_small_block, setup_shear, warp_estimation, wedge_mask,
+    resolve_divisor, rounding_variables, select_interp_filter_small_block, setup_shear,
+    warp_estimation, wedge_mask,
 };
 #[doc(hidden)]
 pub use loop_filter::{
-    FilterMaskOutput, FilterStrength, LoopFilterFrameContext, PlaneBuffer,
-    adaptive_filter_strength, adaptive_filter_strength_selection, filter_mask, filter_size,
-    loop_filter_edge, loop_filter_frame, narrow_filter, sample_filtering, wide_filter,
+    FilterMaskOutput, PlaneBuffer, filter_mask, filter_size, narrow_filter, sample_filtering,
+    wide_filter,
 };
+#[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use loop_filter::{
+    FilterStrength, LoopFilterFrameContext, adaptive_filter_strength,
+    adaptive_filter_strength_selection,
+};
+#[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use loop_filter::{loop_filter_edge, loop_filter_frame};
+#[doc(hidden)]
+#[cfg(feature = "decoder")]
+pub use loop_restoration::loop_restoration_frame;
 #[doc(hidden)]
 pub use loop_restoration::{
     FILTER_BITS as LR_FILTER_BITS, LoopRestorationFrameContext, LrBlockGeometry, SGR_PARAMS,
@@ -1906,16 +1975,18 @@ pub use loop_restoration::{
     SGRPROJ_RECIP_BITS, SGRPROJ_RST_BITS, SGRPROJ_SGR_BITS, SGRPROJ_XQD_MAX, SGRPROJ_XQD_MID,
     SGRPROJ_XQD_MIN, WIENER_COEFFS, WIENER_TAPS_K, WIENER_TAPS_MAX, WIENER_TAPS_MID,
     WIENER_TAPS_MIN, count_units_in_frame, derive_block_geometry, get_source_sample,
-    loop_restoration_frame, loop_restore_block, self_guided_filter, wiener_coefficients,
-    wiener_filter,
+    loop_restore_block, self_guided_filter, wiener_coefficients, wiener_filter,
 };
+#[doc(hidden)]
+#[cfg(feature = "encoder")]
+pub use uncompressed_header_tail::GOLDEN_FRAME;
 #[doc(hidden)]
 pub use uncompressed_header_tail::{
     ALTREF_FRAME, ALTREF2_FRAME, BIDIR_COMP_REFERENCE, BWDREF_FRAME, CDEF_MAX_STRENGTHS,
     COMPOUND_REFERENCE, CdefParams, DeltaLfParams, DeltaQParams, FilmGrainContext, FilmGrainParams,
     FrameRestorationType, GM_ABS_ALPHA_BITS, GM_ABS_TRANS_BITS, GM_ABS_TRANS_ONLY_BITS,
-    GM_ALPHA_PREC_BITS, GM_TRANS_ONLY_PREC_BITS, GM_TRANS_PREC_BITS, GOLDEN_FRAME,
-    GlobalMotionParams, INTRA_FRAME, InterpolationFilter, LAST_FRAME, LAST2_FRAME, LAST3_FRAME,
+    GM_ALPHA_PREC_BITS, GM_TRANS_ONLY_PREC_BITS, GM_TRANS_PREC_BITS, GlobalMotionParams,
+    INTRA_FRAME, InterpolationFilter, LAST_FRAME, LAST2_FRAME, LAST3_FRAME,
     LOOP_FILTER_MODE_DELTAS_DEFAULT, LOOP_FILTER_REF_DELTAS_DEFAULT, LoopFilterParams, LrParams,
     MAX_AR_COEFFS_UV, MAX_AR_COEFFS_Y, MAX_LOOP_FILTER, MAX_NUM_CHROMA_POINTS, MAX_NUM_Y_POINTS,
     MAX_SEGMENTS, QuantizationParams, REFS_PER_FRAME, RESTORATION_TILESIZE_MAX, SEG_LVL_ALT_LF_U,
@@ -2672,6 +2743,7 @@ impl std::error::Error for Error {}
 /// emit arms — see [`decoder`] for the retirement contract.
 ///
 /// Rejected streams surface the spec driver's typed [`Error`].
+#[cfg(feature = "decoder")]
 pub fn decode_av1(bytes: &[u8]) -> Result<Vec<decoder::Frame>, Error> {
     decoder::decode_av1(bytes)
 }
@@ -2683,6 +2755,7 @@ pub fn decode_av1(bytes: &[u8]) -> Result<Vec<decoder::Frame>, Error> {
 /// layer set, so a temporally scalable stream decodes to exactly the
 /// shown frames of the surviving layers. See
 /// [`decoder::decode_av1_at_operating_point`].
+#[cfg(feature = "decoder")]
 pub fn decode_av1_at_operating_point(
     bytes: &[u8],
     operating_point: u8,
@@ -2736,6 +2809,7 @@ pub fn decode_av1_at_operating_point(
 ///   [`Error::PartitionWalkOutOfRange`].
 /// * Internal partition-tree / coefficient writer overflow — same
 ///   `Error` variants the driver surfaces.
+#[cfg(feature = "encoder")]
 pub fn encode_av1(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>, Error> {
     use crate::encoder::{Yuv420Frame, encode_key_frame_yuv420};
     let chroma_w = width.div_ceil(2) as usize;
@@ -2769,8 +2843,10 @@ pub fn encode_av1(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>, Err
 ///
 /// The historical direct API ([`decode_av1`] / [`encode_av1`]) is
 /// unaffected and remains the primary surface for in-crate callers.
+#[cfg(feature = "registry")]
 pub fn register(ctx: &mut RuntimeContext) {
     registry::register(ctx);
 }
 
+#[cfg(feature = "registry")]
 oxideav_core::register!("av1", register);

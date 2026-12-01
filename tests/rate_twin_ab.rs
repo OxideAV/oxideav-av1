@@ -12,6 +12,11 @@
 //! (`rate_ab.csv`), per-matrix aggregate deltas on stderr, and the
 //! twin-model IVF + display-order recon YUV of every config for
 //! external black-box decoder validation.
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::encoder::{
     RateModel, Yuv420Frame, encode_gop_yuv420_with_q_seg_rate_model,
@@ -410,6 +415,7 @@ fn summarize(rows: &[AbRow]) {
 // Always-on conformance A/B.
 // ---------------------------------------------------------------------
 
+#[cfg(feature = "decoder")]
 /// Both rate models must produce spec-driver-conformant streams whose
 /// decode equals the encoder reconstruction byte-for-byte (the
 /// heuristic model stays alive as the measurement baseline even

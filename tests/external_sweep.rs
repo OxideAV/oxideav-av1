@@ -15,6 +15,7 @@
 //! validate the expected output across several independent
 //! reference decoders, sweep them through this harness, fix any
 //! divergence spec-first, then pin the stream by hex + digest.
+#![cfg(feature = "decoder")]
 
 use oxideav_av1::decoder::Frame;
 

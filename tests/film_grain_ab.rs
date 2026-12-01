@@ -23,6 +23,8 @@
 //! trade reported honestly.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.30, §7.18.3, §7.20.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_extras_tuned};

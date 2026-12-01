@@ -22,7 +22,13 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.3.1, §5.3.3, §5.9.15,
 //! §5.11.1, §6.7.5, §6.10.1, §7.5.
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
+#[cfg(feature = "decoder")]
 use oxideav_av1::decoder::{SpecFrame, decode_av1_spec, decode_av1_spec_at_operating_point};
 use oxideav_av1::encoder::{
     PyramidTuning, Yuv420Frame, encode_pyramid_gop_yuv420_with_q,
@@ -55,6 +61,7 @@ fn moving(w: u32, h: u32, t: usize) -> Yuv420Frame {
     f
 }
 
+#[cfg(feature = "decoder")]
 fn frame_planes(f: &SpecFrame) -> Vec<u8> {
     let mut out = Vec::new();
     for p in &f.planes {
@@ -63,6 +70,7 @@ fn frame_planes(f: &SpecFrame) -> Vec<u8> {
     out
 }
 
+#[cfg(feature = "decoder")]
 fn recon_planes(gop: &oxideav_av1::encoder::EncodedGop, i: usize) -> Vec<u8> {
     let r = &gop.recon[i];
     let mut out = Vec::with_capacity(r.y.len() + r.u.len() + r.v.len());
@@ -72,6 +80,7 @@ fn recon_planes(gop: &oxideav_av1::encoder::EncodedGop, i: usize) -> Vec<u8> {
     out
 }
 
+#[cfg(feature = "decoder")]
 /// Count `OBU_FRAME` vs `OBU_FRAME_HEADER`+`OBU_TILE_GROUP` shapes
 /// across a stream's temporal units. `show_existing_frame` headers
 /// also ride `OBU_FRAME_HEADER`, so the split-shape assertion counts
@@ -96,6 +105,7 @@ fn obu_census(tus: &[Vec<u8>]) -> (usize, usize, usize) {
 // Tiled B-pyramids.
 // ---------------------------------------------------------------------
 
+#[cfg(feature = "decoder")]
 /// 2×2-tiled 6-frame pyramid at q 72: display-order decode equals the
 /// encoder reconstructions byte for byte.
 #[test]
@@ -117,6 +127,7 @@ fn tiled_pyramid_round_trips_pixel_exact() {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// The split-group pyramid: same layout with `tile_groups = 2` —
 /// every CODED frame carries two tile-group OBUs (no `OBU_FRAME`
 /// anywhere), and the decoded pixels equal the single-group
@@ -173,6 +184,7 @@ fn pyramid_tiles_0_0_is_byte_identical() {
 // Tiled temporal ladders.
 // ---------------------------------------------------------------------
 
+#[cfg(feature = "decoder")]
 /// 3-layer, 8-frame ladder with 2×1 tiles and `tile_groups = 2`:
 /// every §6.7.5 operating point decodes to exactly the surviving
 /// frames' reconstructions.

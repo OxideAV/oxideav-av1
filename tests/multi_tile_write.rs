@@ -27,6 +27,12 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.15, §5.11.1, §5.11.2,
 //! §5.11.3, §5.11.51, §6.8.14, §6.10.1, §7.11.2.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{
@@ -284,6 +290,7 @@ fn moving(w: u32, h: u32, t: usize) -> Yuv420Frame {
 /// sample-exact.
 #[test]
 fn multi_tile_gop_round_trips_pixel_exact() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{GopTuning, encode_gop_yuv420_with_q_seg_tuned};
     let frames: Vec<Yuv420Frame> = (0..3).map(|t| moving(192, 128, t)).collect();
     let tuning = GopTuning {
@@ -307,6 +314,7 @@ fn multi_tile_gop_round_trips_pixel_exact() {
 /// layout must not move a single bit of the default GOP encode.
 #[test]
 fn gop_tiles_0_0_is_byte_identical() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{
         GopTuning, encode_gop_yuv420_with_q, encode_gop_yuv420_with_q_seg_tuned,
     };
@@ -334,6 +342,7 @@ fn gop_tiles_0_0_is_byte_identical() {
 #[test]
 fn camera_frame_tile_columns_feed_the_tile_list() {
     use oxideav_av1::decoder::SpecFrame;
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_camera_frame_yuv420_tiles;
     use oxideav_av1::tile_list::{TileListEntry, TileListObu, decode_tile_list};
 
@@ -454,6 +463,7 @@ fn multi_tile_fixture_staging() {
     // The tiled GOP (KEY + 2 P-frames, full election set, 2×2 tiles
     // on every frame).
     {
+        #[cfg(feature = "encoder")]
         use oxideav_av1::encoder::{GopTuning, encode_gop_yuv420_with_q_seg_tuned};
         let frames: Vec<Yuv420Frame> = (0..3).map(|t| moving(192, 128, t)).collect();
         let tuning = GopTuning {

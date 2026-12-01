@@ -28,11 +28,10 @@
 //! the post-override value of `1`. The test asserts on the
 //! post-override value; the raw bit is preserved as documentation
 //! only.
+#![cfg(feature = "decoder")]
 
-use oxideav_av1::{
-    FrameRestorationType, FrameType, SUPERRES_NUM, TxMode, parse_frame_header,
-    parse_sequence_header,
-};
+use oxideav_av1::parse_sequence_header;
+use oxideav_av1::{FrameRestorationType, FrameType, SUPERRES_NUM, TxMode, parse_frame_header};
 
 #[derive(Debug)]
 struct Expected {

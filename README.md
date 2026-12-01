@@ -7,6 +7,61 @@ built from the public AV1 Bitstream & Decoding Process Specification.
 Part of the [oxideav](https://github.com/OxideAV/oxideav-workspace)
 framework.
 
+## Cargo features
+
+| Feature | In `default` | What it compiles |
+|---|---|---|
+| `decoder` | yes | The decode half: OBU / header parsing, the symbol decoder and the §5.11 syntax walk, reconstruction, the in-loop filter drivers; `decode_av1*`, `decoder::*`, `tile_list`. |
+| `encoder` | yes | The encode half: the still / key-frame / GOP encoders, their searches and elections, the bitstream writers; `encode_av1`, `encoder::*`. |
+| `registry` | yes | The `oxideav-core` integration (`registry` module, `register`, the `register!` entry). Registers whichever halves are compiled, with matching capability flags. Without it the crate has **no dependency**. |
+
+```toml
+# everything (what you get today)
+oxideav-av1 = "0.1"
+
+# decode only, through the oxideav-core registry
+oxideav-av1 = { version = "0.1", default-features = false, features = ["decoder", "registry"] }
+
+# decode only, direct API (`decode_av1`, `decoder::SpecDecodeSession`), zero dependencies
+oxideav-av1 = { version = "0.1", default-features = false, features = ["decoder"] }
+
+# encode only (add "registry" for the framework encoder)
+oxideav-av1 = { version = "0.1", default-features = false, features = ["encoder"] }
+```
+
+The two halves share the code both need — CDF tables, intra / inter
+prediction, the inverse transforms, the filter kernels, the header
+records — and nothing else: the shared modules are gated item by item
+from a reachability analysis of each half, so a decoder-only build
+compiles no writer, search or forward-transform code and an
+encoder-only build compiles no symbol decoder, syntax walk or bitstream
+parser (the encoder reconstructs through the shared prediction /
+transform / filter kernels, not through the decoder). Every selection
+builds, passes `cargo clippy --all-targets -- -D warnings` (no dead
+code in a single-half build) and passes `cargo test` with the tests it
+keeps; a build with neither half stops at one `compile_error!` naming
+the two features. The IVF reader (`oxideav_av1::ivf`) is available to
+either half.
+
+Measured on this crate at the commit that introduced the features
+(Apple M5 Max, `cargo build --release -j 4` of a minimal consumer
+binary from a clean target, best wall of three / rustc CPU seconds;
+sizes from the same builds):
+
+| Selection | Clean release build (wall / CPU) | `.rlib` | Linked binary (stripped) |
+|---|---|---|---|
+| default (`decoder` + `encoder` + `registry`, builds `oxideav-core` too), decode + encode | 20.2 s / 51.4 s | 12.6 MiB | 2.56 MiB (2.20 MiB) |
+| `decoder` + `encoder`, decode + encode | 16.6 s / 40.7 s | 12.4 MiB | 2.56 MiB (2.20 MiB) |
+| `decoder`, decodes an IVF file | **6.7 s / 18.0 s** | **7.1 MiB** | 1.59 MiB (1.36 MiB) |
+| `encoder`, encodes a key frame | 10.9 s / 30.6 s | 10.1 MiB | 1.77 MiB (1.51 MiB) |
+
+The linker already dropped the unused half from a binary — the same
+decode-only program against the default features links to 1.59 MiB as
+well (encode-only: 1.81 MiB) — so the saving is in what is compiled:
+a decoder-only build takes 60 % less wall time and 56 % less compiler
+CPU than both halves and its `.rlib` is 43 % smaller; an encoder-only
+build saves 34 % wall / 25 % CPU and 19 % of the `.rlib`.
+
 ## Status
 
 Clean-room rebuild in progress. The bitstream-syntax and header layers

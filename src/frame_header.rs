@@ -152,6 +152,7 @@ pub const PRIMARY_REF_NONE: u8 = 7;
 /// `allFrames = (1 << NUM_REF_FRAMES) - 1` from §5.9.2.
 const ALL_FRAMES: u8 = 0xff;
 
+#[cfg(feature = "encoder")]
 /// Public mirror of [`ALL_FRAMES`] (`0xff`), exposed so the encoder
 /// can construct [`FrameHeader`] instances whose `refresh_frame_flags`
 /// matches the §5.9.2 derived value for `SWITCH_FRAME` or
@@ -212,6 +213,7 @@ impl FrameType {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// Raw 2-bit encoding that produced `self`.
     pub fn as_raw(&self) -> u8 {
         match self {
@@ -2160,8 +2162,10 @@ fn equal_picture_interval(seq: &SequenceHeader) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::sequence_header::parse_sequence_header;
 
+    #[cfg(feature = "decoder")]
     /// Build a sequence-header-like context by parsing the
     /// SEQ_HEADER payload from the tiny-i-only fixture and returning
     /// the parsed [`SequenceHeader`].
@@ -2173,16 +2177,19 @@ mod tests {
         parse_sequence_header(seq_payload).expect("seq header parses")
     }
 
+    #[cfg(feature = "decoder")]
     fn show_existing_seq() -> SequenceHeader {
         let seq_payload: &[u8] = &[0x00, 0x00, 0x00, 0x02, 0xaf, 0xff, 0x9b, 0x5f, 0x30, 0x08];
         parse_sequence_header(seq_payload).expect("show-existing seq header parses")
     }
 
+    #[cfg(feature = "decoder")]
     fn screen_content_seq() -> SequenceHeader {
         let seq_payload: &[u8] = &[0x18, 0x1d, 0xbf, 0xff, 0xf2, 0x01];
         parse_sequence_header(seq_payload).expect("screen-content seq header parses")
     }
 
+    #[cfg(feature = "decoder")]
     fn super_resolution_seq() -> SequenceHeader {
         let seq_payload: &[u8] = &[0x18, 0x19, 0x7f, 0xff, 0xf8, 0x04];
         parse_sequence_header(seq_payload).expect("super-res seq header parses")
@@ -2192,6 +2199,7 @@ mod tests {
     // Fixture 1: tiny-i-only KEY frame (show_frame=1)
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// FRAME OBU payload from `tiny-i-only-16x16-prof0`. Trace says:
     /// show_existing=0 frame_type=0(KEY) show_frame=1 showable=0
     /// error_resilient=1 disable_cdf_update=0 allow_screen_content=0
@@ -2202,6 +2210,7 @@ mod tests {
         0x6c, 0xc7, 0xee, 0x51, 0x80,
     ];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn parses_tiny_key_frame_prefix() {
         let seq = tiny_seq();
@@ -2405,6 +2414,7 @@ mod tests {
     // allow_scc=1)
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// First FRAME OBU payload from `show-existing-frame/input.ivf`,
     /// the actual KEY frame that is later replayed. Trace:
     /// show_existing=0 frame_type=0 show_frame=0 showable=0
@@ -2416,6 +2426,7 @@ mod tests {
         0xf5,
     ];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn parses_show_existing_underlying_key_frame() {
         let seq = show_existing_seq();
@@ -2459,6 +2470,7 @@ mod tests {
     // Synthetic: minimal show-existing-frame replay
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_show_existing_frame_replay() {
         // Construct an uncompressed_header() against the tiny seq
@@ -2481,6 +2493,7 @@ mod tests {
     // Synthetic: reduced-still-picture-header path
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn reduced_still_picture_path() {
         // Use the screen-content-tools SEQ (which is reduced-still,
@@ -2571,6 +2584,7 @@ mod tests {
     // Synthetic: reduced-still without SELECT for force_integer_mv
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn reduced_still_without_select_force_int_mv() {
         // super_resolution fixture is reduced-still with allow_scc
@@ -2621,6 +2635,7 @@ mod tests {
     // coded_denom. Exercises the §5.9.8 read + the downscale math.
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn reduced_still_with_use_superres() {
         // super_resolution_seq: max_w=128, max_h=64, enable_superres=1.
@@ -2686,6 +2701,7 @@ mod tests {
     // Synthetic: render_size with explicit different render dims.
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn explicit_render_and_frame_size_different() {
         // tiny_seq: 16x16, no superres. Bits to write (KEY +
@@ -2768,6 +2784,7 @@ mod tests {
     // frame_width_minus_1 / frame_height_minus_1.
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn frame_size_override_reads_explicit_dims() {
         // tiny_seq: max_w=16 max_h=16. With override=1 we read
@@ -2840,6 +2857,7 @@ mod tests {
     // FrameType enum unit
     // -------------------------------------------------------------
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn frame_type_roundtrip() {
         for raw in 0u8..4u8 {
@@ -2856,6 +2874,7 @@ mod tests {
     // Error paths
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn unexpected_end_on_truncated_payload() {
         let seq = tiny_seq();
@@ -2868,6 +2887,7 @@ mod tests {
     // Round 6: synthetic allow_intrabc = 1 path
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// `allow_intrabc` is gated by
     /// `allow_screen_content_tools && UpscaledWidth == FrameWidth`.
     /// Use the screen-content-tools (reduced-still) sequence which
@@ -2904,6 +2924,7 @@ mod tests {
     // context_update_tile_id read.
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Build a reduced-still bitstream that lands on TileColsLog2=1
     /// with a non-zero `context_update_tile_id`.
     #[test]
@@ -2940,6 +2961,7 @@ mod tests {
     // and a single active per-segment feature.
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Build a reduced-still bitstream (screen-content seq) that walks
     /// past `tile_info()` with `tile_cols = tile_rows = 1` and then
     /// activates `SEG_LVL_ALT_Q` on segment 0 with a non-zero signed
@@ -3165,6 +3187,7 @@ mod tests {
     // Round 9: streaming loop_filter_params full path (non-lossless)
     // -------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn loop_filter_streaming_full_path_with_levels() {
         // screen_content_seq is reduced-still 256x128 profile-0

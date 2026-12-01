@@ -25,11 +25,18 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.15, §6.8.14, §6.8.21,
 //! §8.4.
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
+#[cfg(feature = "decoder")]
 use oxideav_av1::decoder::Frame;
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_tuned};
 use oxideav_av1::frame_header::{RefInfo, parse_frame_header_with_refs};
 use oxideav_av1::obu::{ObuIter, ObuType};
+#[cfg(feature = "decoder")]
 use oxideav_av1::sequence_header::parse_sequence_header;
 
 /// Left half flat (tile 0 of a `(1, 0)` layout), right half strongly
@@ -52,6 +59,7 @@ fn hetero_frame(w: u32, h: u32, t: usize) -> Yuv420Frame {
     f
 }
 
+#[cfg(feature = "decoder")]
 fn assert_decodes_to_recons(name: &str, enc: &oxideav_av1::encoder::TunedGop) {
     let frames = oxideav_av1::decode_av1(&enc.gop.ivf_bytes)
         .unwrap_or_else(|e| panic!("{name}: decode: {e:?}"));
@@ -68,6 +76,7 @@ fn assert_decodes_to_recons(name: &str, enc: &oxideav_av1::encoder::TunedGop) {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// The wire-side `context_update_tile_id` of every frame in the
 /// stream, in decode order (parsed from each frame's header).
 fn wire_ctx_ids(enc: &oxideav_av1::encoder::TunedGop, w: u32, h: u32) -> Vec<u32> {
@@ -104,6 +113,7 @@ fn wire_ctx_ids(enc: &oxideav_av1::encoder::TunedGop, w: u32, h: u32) -> Vec<u32
     out
 }
 
+#[cfg(feature = "decoder")]
 /// The election fires on heterogeneous two-column tiles, the patched
 /// ids are on the wire, and the stream decodes bit-exact through the
 /// spec driver (which loads the §8.4 donation from the PATCHED id).
@@ -145,6 +155,7 @@ fn ctx_update_election_fires_and_patched_stream_decodes_bit_exact() {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// The knob off keeps every donation at tile 0 on the wire, decodes
 /// bit-exact, and the ON stream never spends MORE bytes on any
 /// P-frame than the OFF stream spends on the same frame position
@@ -288,6 +299,7 @@ use oxideav_av1::encoder::encode_temporal_layered_gop_yuv420_with_q_tiles;
 
 use oxideav_av1::encoder::{PyramidTuning, encode_pyramid_gop_yuv420_with_q_tuned};
 
+#[cfg(feature = "decoder")]
 /// Coded (non-`show_existing_frame`) frame headers' wire
 /// `context_update_tile_id`s across a stream, in decode order.
 fn wire_ctx_ids_tus(tus: &[Vec<u8>], w: u32, h: u32) -> Vec<u32> {
@@ -329,6 +341,7 @@ fn wire_ctx_ids_tus(tus: &[Vec<u8>], w: u32, h: u32) -> Vec<u32> {
     out
 }
 
+#[cfg(feature = "decoder")]
 /// The pyramid drives the §6.8.14 election through its out-of-order
 /// refresh graph: the flat left tile beside the textured moving right
 /// tile makes tile-1 donations price consumers smaller, the patched
@@ -398,6 +411,7 @@ fn pyramid_ctx_update_election_fires_and_decodes_bit_exact() {
     );
 }
 
+#[cfg(feature = "decoder")]
 /// The ADAPTIVE mini-GOP driver rides the same session mechanics —
 /// its boundary election CLONES the pyramid session (temporal units,
 /// carry store, wire locations) for the deep-vs-split trial encodes
@@ -407,6 +421,7 @@ fn pyramid_ctx_update_election_fires_and_decodes_bit_exact() {
 /// must decode display-order bit-exact.
 #[test]
 fn adaptive_ctx_update_election_survives_trial_cloning() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{AdaptiveTuning, encode_adaptive_gop_yuv420_with_q_tuned};
     let n = 9usize;
     let frames: Vec<Yuv420Frame> = (0..n)
@@ -475,6 +490,7 @@ fn pyramid_ctx_update_election_inert_on_single_tile() {
     assert!(on.ctx_donor_elections.is_empty());
 }
 
+#[cfg(feature = "decoder")]
 /// The multi-consumer discipline on the §6.7.5 ladder: a slot's
 /// donor set freezes at its FIRST consumption (several frames may
 /// chain their §8.3.1 primary off the same slot — the KEY seeds all

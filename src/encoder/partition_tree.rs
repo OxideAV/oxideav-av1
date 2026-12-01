@@ -4497,6 +4497,7 @@ mod tests {
         get_coeff_base_eob_ctx,
     };
     use crate::scan::get_default_scan;
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
     /// Build a single-tile geometry covering `mi_rows × mi_cols`.
@@ -4543,6 +4544,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Build a leaf that also writes one all-zero TX_4X4 luma + chroma
     /// coefficient block per plane. `txb_skip_ctx == 0` /
     /// `dc_sign_ctx == 0` — the simplest case.
@@ -4722,6 +4724,7 @@ mod tests {
     // shape (one leaf at (0,0) with sub_size = BLOCK_16X16).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Mirror-walker: replays the encoder's exact bit-ordering
     /// (partition symbol, then per-leaf skip → segment_id → y_mode →
     /// uv_mode → per-plane coefficients() for PARTITION_NONE leaves;
@@ -4843,6 +4846,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Round-trip the partition decisions via the mirror walker.
     /// The §5.11.4 walk reads partitions + (skip-leaf) block syntax in
     /// the order the encoder wrote them; returns the recovered leaves.
@@ -4892,6 +4896,7 @@ mod tests {
         leaves
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_single_none_leaf_recovers_one_block() {
         // 4×4 mi frame, BLOCK_16X16 at origin (a single 16×16 leaf).
@@ -4900,6 +4905,7 @@ mod tests {
         assert_eq!(leaves, vec![(0, 0, BLOCK_16X16)]);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_forced_none_b_size_lt_8x8() {
         // BLOCK_4X4 at origin on a 4×4 mi frame: forced-NONE; no
@@ -4909,6 +4915,7 @@ mod tests {
         assert_eq!(leaves, vec![(0, 0, crate::cdf::BLOCK_4X4)]);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_one_level_split_recovers_four_leaves() {
         // 4×4 mi frame, BLOCK_16X16 at origin, one level of SPLIT ⇒
@@ -4930,6 +4937,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_forced_split_corner() {
         // 4×4 mi frame, BLOCK_32X32 at origin: halfBlock = 4, (0+4)
@@ -4944,6 +4952,7 @@ mod tests {
         assert_eq!(leaves, vec![(0, 0, BLOCK_16X16)]);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_two_level_split_64x64() {
         // 16×16 mi frame, BLOCK_64X64 at origin: halfBlock4x4 = 8 ⇒
@@ -4978,6 +4987,7 @@ mod tests {
     // match the source `EncodeBlock`.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper for the per-leaf round-trip: walks the bitstream by
     /// (a) the §5.11.4 decoder for partition + footprint, (b) manual
     /// reads of skip / segment_id / y_mode / uv_mode in the same
@@ -5021,6 +5031,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_leaf_block_syntax_recovers_skip() {
         // Single BLOCK_16X16 PARTITION_NONE leaf with skip = 1,
@@ -5067,6 +5078,7 @@ mod tests {
         assert_eq!(leaf.uv_mode, Some(DC_PRED as u8));
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_leaf_with_v_pred_y_mode() {
         // Same shape as above but y_mode = V_PRED ⇒ exercises a
@@ -5102,6 +5114,7 @@ mod tests {
         assert_eq!(leaf.y_mode, V_PRED as u8);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_leaf_with_coefficients_all_zero() {
         // Write a leaf with skip = 0 and three all-zero §5.11.39
@@ -5196,6 +5209,7 @@ mod tests {
         write_partition_tree_syntax,
     };
 
+    #[cfg(feature = "decoder")]
     /// Encode `node`, append `sentinel`, decode through
     /// `decode_partition_syntax`, assert the sentinel + full-CDF
     /// lockstep + grid parity, and return the pieces for per-test
@@ -5344,6 +5358,7 @@ mod tests {
         (enc_state, walker)
     }
 
+    #[cfg(feature = "decoder")]
     /// Four §5.11.7 else-arm leaves under one SPLIT — the 2nd/3rd/4th
     /// leaves' `intra_frame_y_mode` ctx pairs come from the previously
     /// stamped `YModes[]` neighbours, so the sentinel landing proves
@@ -5398,6 +5413,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Two intra-block-copy leaves in one SPLIT: the NE leaf's §5.11.26
     /// `PredMv[ 0 ]` comes from the NW leaf's `Mvs[]` stamps via the
     /// §7.10.2 `find_mv_stack` neighbour scan — on BOTH sides. A mirror
@@ -5453,6 +5469,7 @@ mod tests {
         assert_eq!(walker.is_inters()[2 * cols], 0, "SW else-arm IsInters");
     }
 
+    #[cfg(feature = "decoder")]
     /// Three palette leaves whose §5.11.46 entries + §8.3.2
     /// `has_palette_y` ctx + §5.11.49 palette cache all come from
     /// neighbour state: NE merges the cache from NW (left neighbour),
@@ -5559,6 +5576,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 prefix threading: the `SegIdPreSkip` segment-id arm
     /// (S() per leaf with the §5.11.9 neighbour cascade from the
     /// mirror) plus §5.11.12 / §5.11.13 delta-q / delta-lf writes,
@@ -5775,6 +5793,7 @@ mod tests {
         q
     }
 
+    #[cfg(feature = "decoder")]
     /// Single BLOCK_16X16 leaf, 4:4:4: three TX_16X16 TUs (Y/U/V) with
     /// distinct DC + AC commitments (positive, negative, and a
     /// larger-magnitude value through the §5.11.39 coeff_br + golomb
@@ -5810,6 +5829,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// SPLIT into four BLOCK_8X8 leaves mixing skip / non-skip and
     /// all-zero / non-zero commitments: the later leaves' §8.3.2
     /// `skip` ctx comes from the earlier leaves' `Skips[]` stamps on
@@ -5858,6 +5878,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Lossless leaf: the §5.11.15 `Lossless ⇒ TX_4X4` short-circuit
     /// fans a BLOCK_8X8 4:4:4 leaf into 12 TX_4X4 TUs (4 per plane),
     /// exercising the §5.11.34 stepX/stepY iteration order across
@@ -5892,6 +5913,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// 4:2:0 subsampled leaf: BLOCK_16X16 luma TX_16X16 + two TX_8X8
     /// chroma TUs through the §5.11.37 / §5.11.38 chroma-size
     /// derivations (`get_tx_size` / `get_plane_residual_size` with
@@ -5914,6 +5936,7 @@ mod tests {
         let _ = syntax_round_trip(&node, 4, 4, BLOCK_16X16, &params, 0x4B);
     }
 
+    #[cfg(feature = "decoder")]
     /// Monochrome leaf: `NumPlanes == 1` ⇒ the §5.11.34 plane loop
     /// visits luma only (one TX_16X16 TU).
     #[test]
@@ -5929,6 +5952,7 @@ mod tests {
         let _ = syntax_round_trip(&node, 4, 4, BLOCK_16X16, &params, 0xD2);
     }
 
+    #[cfg(feature = "decoder")]
     /// Directional chroma mode (`UVMode = V_PRED`): the §5.11.40
     /// `Mode_To_Txfm[ UVMode ]` chroma derivation departs from
     /// DCT_DCT, changing the chroma TUs' §7.5 scan + §8.3.2 tx-class
@@ -5957,6 +5981,7 @@ mod tests {
     // rows on both sides.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// SPLIT into four BLOCK_8X8 leaves where the §5.11.39 tail stamps
     /// and §5.11.42 skip resets interleave:
     ///
@@ -6032,6 +6057,7 @@ mod tests {
         assert_eq!(&ldc[0..4], &[0, 0, 2, 2], "luma LeftDcContext");
     }
 
+    #[cfg(feature = "decoder")]
     /// Lossless 4:2:0 BLOCK_16X16 leaf — 16 luma TX_4X4 TUs + 4 TUs
     /// per chroma plane over the BLOCK_8X8 chroma residual size. The
     /// chroma TUs take the §8.3.2 chroma `all_zero` arm with
@@ -6090,6 +6116,7 @@ mod tests {
         assert_eq!(&adc[8..10], &[0, 2], "plane-2 AboveDcContext");
     }
 
+    #[cfg(feature = "decoder")]
     /// r284 — §5.11.36 inter-arm `transform_tree` write side: a
     /// `skip == 0` intra-block-copy leaf (`is_inter = 1`) routes its
     /// luma plane through the [`write_transform_tree`] recursion (one
@@ -6151,6 +6178,7 @@ mod tests {
         assert_eq!(&adc[0..4], &[2, 2, 0, 0], "luma AboveDcContext");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.15 `tx_depth` write threading under `TX_MODE_SELECT`
     /// (r285): a single BLOCK_16X16 non-skip intra leaf commits
     /// `TxSize = TX_8X8` (`tx_depth = 1`), fanning the §5.11.34 luma
@@ -6190,6 +6218,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// SPLIT into four BLOCK_8X8 leaves under `TX_MODE_SELECT`: mixed
     /// `tx_depth` commitments (0 / 1 / 1 / silent), so later leaves'
     /// §8.3.2 `tx_depth` ctx reads the earlier leaves' `InterTxSizes`
@@ -6239,6 +6268,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.16 var-tx arm round-trip (r285): a BLOCK_32X32
     /// intra-block-copy `skip == 0` leaf under `TX_MODE_SELECT`
     /// commits a genuinely variable §5.11.17 tree — the TX_32X32 root
@@ -6309,6 +6339,7 @@ mod tests {
         assert_eq!(walker.skips()[0], 0, "skip = 0");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.17 frame-edge clip (r285): a BLOCK_32X32 var-tx leaf on
     /// a 6-mi-row frame. The SW TX_16X16 quadrant splits into four
     /// TX_8X8 children whose bottom pair sits at `row = 6 >= MiRows`
@@ -6373,6 +6404,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Lossless segment under `TX_MODE_SELECT` (r285): the §5.11.15
     /// `Lossless` short-circuit forces `TxSize = TX_4X4` with no
     /// symbol on either side.
@@ -6560,6 +6592,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// r286 — §5.11.47 `transform_type` write side with a non-zero
     /// `base_q_idx`: a single BLOCK_8X8 4:4:4 leaf whose TX_8X8 luma TU
     /// commits `ADST_ADST`. With `base_q_idx > 0` the §5.11.47 `set > 0
@@ -6600,6 +6633,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r286 — §5.11.47 mixed-set fan-out: a BLOCK_16X16 leaf under
     /// `TX_MODE_SELECT` committed to TX_8X8 luma TUs (four of them) with
     /// distinct per-TU `TxType`s drawn from `TX_SET_INTRA_1`. Each
@@ -6642,6 +6676,7 @@ mod tests {
         let (_enc, _walker) = syntax_round_trip(&node, 4, 4, BLOCK_16X16, &params, 0x9E);
     }
 
+    #[cfg(feature = "decoder")]
     /// r286 — §5.11.47 guard-closed paths stay bit-silent: (a)
     /// `base_q_idx == 0` (neutral default) forces every luma TU to
     /// `DCT_DCT` with no symbol; (b) a TX_32X32 luma TU routes to
@@ -6790,9 +6825,12 @@ mod tests {
     // `SyntaxInterFrameParams` field-for-field.
     // -----------------------------------------------------------------
 
-    use crate::cdf::{InterFrameContext, MODE_GLOBALMV, MODE_NEARESTMV, MODE_NEWMV};
+    #[cfg(feature = "decoder")]
+    use crate::cdf::InterFrameContext;
+    use crate::cdf::{MODE_GLOBALMV, MODE_NEARESTMV, MODE_NEWMV};
     use crate::encoder::partition_tree::{SyntaxInterBlock, SyntaxInterFrameParams};
 
+    #[cfg(feature = "decoder")]
     /// Decode-side twin of a [`SyntaxInterFrameParams`] bundle.
     fn inter_ctx_for<'a>(ipp: &'a SyntaxInterFrameParams) -> InterFrameContext<'a> {
         let mut c = InterFrameContext::identity_default(&ipp.motion_field_mvs);
@@ -6820,6 +6858,7 @@ mod tests {
         c
     }
 
+    #[cfg(feature = "decoder")]
     /// Inter-frame twin of [`syntax_round_trip`].
     fn syntax_round_trip_inter(
         node: &SyntaxNode,
@@ -6992,6 +7031,7 @@ mod tests {
         b
     }
 
+    #[cfg(feature = "decoder")]
     /// Four-leaf SPLIT mixing NEWMV / GLOBALMV / a §5.11.22 intra
     /// block / a NEWMV residual leaf on the lossless arm. The 2nd-4th
     /// leaves' §8.3.2 `is_inter` / ref-frame ctx walks and §7.10.2
@@ -7050,6 +7090,7 @@ mod tests {
         assert_eq!(walker.ref_frames()[cell(8, 8) * 2 + 1], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — SWITCHABLE frame-filter round trip: four leaves mixing
     /// per-block `interp_filter` choices (EIGHTTAP / SMOOTH / SHARP on
     /// coded-filter leaves, the forced no-bit EIGHTTAP derivation on a
@@ -7113,6 +7154,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — §5.11.4 PARTITION_HORZ / PARTITION_VERT write dispatch:
     /// a HORZ pair of BLOCK_32X16 inter leaves and a VERT pair of
     /// BLOCK_16X32 leaves inside one SPLIT, replayed bit-for-bit by
@@ -7178,6 +7220,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r412 — COMPOUND_AVERAGE round trip: a SPLIT mixing a
     /// NEW_NEWMV compound leaf (unidirectional { LAST, GOLDEN } pair,
     /// two §5.11.31 MV differences), a NEAREST_NEARESTMV compound
@@ -7282,6 +7325,7 @@ mod tests {
         assert_eq!(walker.ref_frames()[cell(8, 8) * 2 + 1], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// r415 — MASKED-compound round trip under
     /// `enable_masked_compound = 1`: a SPLIT mixing a COMPOUND_WEDGE
     /// leaf (`comp_group_idx = 1` S(), `compound_type` S(),
@@ -7416,6 +7460,7 @@ mod tests {
         assert_eq!(crate::cdf::wedge_bits(crate::cdf::BLOCK_64X64), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// r416 — jnt-comp round trip under `enable_jnt_comp = 1` (and
     /// `enable_masked_compound = 1`): a SPLIT mixing a
     /// COMPOUND_DISTANCE leaf (`comp_group_idx = 0` S() then
@@ -7561,6 +7606,7 @@ mod tests {
         assert!(build(true, 4, 0, 0, 0).is_ok());
     }
 
+    #[cfg(feature = "decoder")]
     /// r417 — inter-intra round trip under
     /// `enable_interintra_compound = 1`: a SPLIT mixing a smooth
     /// (non-wedge) inter-intra leaf (`interintra` S() +
@@ -7770,6 +7816,7 @@ mod tests {
         assert!(matches!(err, Err(Error::PartitionWalkOutOfRange)));
     }
 
+    #[cfg(feature = "decoder")]
     /// NEARESTMV threading: the second leaf's no-bit MV must equal the
     /// §7.10.2 stack head the decoder derives from the first leaf's
     /// stamped grids. The expected vector is pre-computed on a scratch
@@ -7857,6 +7904,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Lossy `TX_MODE_LARGEST` inter residual: one 32×32 NEWMV leaf
     /// with non-zero DC in every TU (TX_32X32 luma via the §5.11.36
     /// transform-tree write, TX_16X16 chroma), plus a second leaf

@@ -7380,14 +7380,17 @@ mod tests {
         assert!(predicted_bits > 2000, "payload unexpectedly trivial");
     }
 
+    #[cfg(feature = "decoder")]
     fn count_palette_leaves(node: &SyntaxNode, pal: &mut u32, other: &mut u32) {
         count_palette_leaves_by(node, pal, other, |b| b.palette.size_y > 0)
     }
 
+    #[cfg(feature = "decoder")]
     fn count_palette_uv_leaves(node: &SyntaxNode, pal: &mut u32, other: &mut u32) {
         count_palette_leaves_by(node, pal, other, |b| b.palette.size_uv > 0)
     }
 
+    #[cfg(feature = "decoder")]
     fn count_palette_leaves_by(
         node: &SyntaxNode,
         pal: &mut u32,
@@ -7416,6 +7419,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The §5.11.46 luma palette arm must actually be SELECTED where a
     /// palette predicts exactly and every §7.11.2 mode misses: the
     /// search tree over 4-colour dither content commits
@@ -7524,6 +7528,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r424 — the §5.11.46 signed-delta V-plane arm must actually be
     /// ELECTED where it is cheaper: chroma content whose UV-palette V
     /// entries cluster tightly (delta 6 fits the 4-bit minimum-width
@@ -7603,6 +7608,7 @@ mod tests {
         assert_eq!(frames[0].planes[2], plane8(&enc.recon_v), "V");
     }
 
+    #[cfg(feature = "decoder")]
     /// r418 — the §5.11.7 intra-block-copy arm must actually be
     /// SELECTED where a whole-pel copy of already-reconstructed
     /// content is the winner: a 192×192 frame tiled from one 64×64
@@ -7716,6 +7722,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r425 — the hash-match DV search must find exact copy sources
     /// the geometric candidate set cannot reach, and the glyph-tier
     /// §5.9.20 gate must open on repeated sub-superblock patterns:
@@ -7877,6 +7884,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r425 — rectangular §5.11.46 palette leaves: a 64×64 superblock
     /// made of two DIFFERENT 8-colour dither strips (left / right
     /// 32×64, disjoint colour sets) must elect PARTITION_VERT with
@@ -7984,6 +7992,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r425 — clipped palette leaves on the §5.11.4 `split_or_horz`
     /// edge arm: a 64×80 frame (bottom superblock row straddles the
     /// edge by 48 rows) filled with a 2-colour dither must elect the
@@ -8433,6 +8442,7 @@ mod tests {
         f
     }
 
+    #[cfg(feature = "decoder")]
     /// The pin page must actually carry all three r425 arms in its
     /// elected tree: hash-seeded intrabc leaves, an interior rect
     /// palette node, and a clipped-edge HORZ palette top block — and
@@ -8593,6 +8603,7 @@ mod tests {
         eprintln!("r425 scc pins dumped to {dir}");
     }
 
+    #[cfg(feature = "decoder")]
     /// r418 — the k-means clustering arm must win where the block is
     /// NOT exactly representable: 4 colour groups with ±1 jitter
     /// (~12 distinct values per block) cluster to a `<= 8`-colour
@@ -8677,6 +8688,7 @@ mod tests {
         assert_eq!(frames[0].planes[2], plane8(&enc.recon_v));
     }
 
+    #[cfg(feature = "decoder")]
     /// r418 conformance-fixture twins: deterministic screen-content
     /// (4-colour glyph tile repeated with period 64 — §5.11.46 palette
     /// AND §5.11.7 intra-block-copy live in one stream) and a k=8

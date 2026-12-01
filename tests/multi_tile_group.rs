@@ -29,6 +29,12 @@
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.1, §5.10, §5.11.1, §6.8.1,
 //! §6.10.1, §7.5.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::Error;
 use oxideav_av1::decoder::Frame;
@@ -519,6 +525,7 @@ fn audit_tu(
 /// the packaging knob at its default is a no-op.
 #[test]
 fn key_tile_groups_1_is_byte_identical_to_tiles_entry() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_key_frame_yuv420_with_q_tile_groups;
     let frame = noise(192, 128, 41);
     let a = encode_key_frame_yuv420_with_q_tiles(&frame, 72, 1, 1).expect("tiles entry");
@@ -533,6 +540,7 @@ fn key_tile_groups_1_is_byte_identical_to_tiles_entry() {
 /// are BYTE-IDENTICAL to the single-group stream's.
 #[test]
 fn key_native_split_groups_decode_pixel_exact() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_key_frame_yuv420_with_q_tile_groups;
     let frame = noise(192, 128, 41);
     let single = encode_key_frame_yuv420_with_q_tiles(&frame, 72, 1, 1).expect("single-group");
@@ -628,6 +636,7 @@ fn key_native_split_groups_decode_pixel_exact() {
 /// frame decodes pixel-exact to the encoder reconstruction.
 #[test]
 fn gop_native_split_groups_decode_pixel_exact() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{GopTuning, encode_gop_yuv420_with_q_seg_tuned};
     let frames: Vec<Yuv420Frame> = (0..3).map(|t| noise(192, 128, 100 + t)).collect();
     let tuning = GopTuning {
@@ -677,6 +686,7 @@ fn gop_native_split_groups_decode_pixel_exact() {
 /// no-op on the tiled GOP stream.
 #[test]
 fn gop_tile_groups_1_is_byte_identical() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::{GopTuning, encode_gop_yuv420_with_q_seg_tuned};
     let frames: Vec<Yuv420Frame> = (0..3).map(|t| noise(192, 128, 200 + t)).collect();
     let a = encode_gop_yuv420_with_q_seg_tuned(

@@ -27,10 +27,13 @@
 //!   validation and corpus pinning.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.2, §7.8.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{GopTuning, Yuv420Frame, encode_gop_yuv420_with_q_seg_tuned};
-use oxideav_av1::frame_header::{ALL_FRAMES_PUB, FrameHeader, FrameType, RefInfo};
+use oxideav_av1::frame_header::ALL_FRAMES_PUB;
+use oxideav_av1::frame_header::{FrameHeader, FrameType, RefInfo};
 use oxideav_av1::obu::{ObuIter, ObuType};
 use oxideav_av1::sequence_header::parse_sequence_header;
 

@@ -31,6 +31,8 @@
 //!   validation and corpus pinning.
 //!
 //! Spec: docs/video/av1/av1-spec.txt §5.9.2, §7.8.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

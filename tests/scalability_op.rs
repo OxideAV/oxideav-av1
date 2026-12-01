@@ -16,6 +16,8 @@
 //! §5.3.3, §5.5.1 (OperatingPointIdc derivation), §6.7.5
 //! (operating_point_idc semantics, choose_operating_point), §7.5
 //! (layered-stream ordering constraints).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::Error;
 use oxideav_av1::decoder::{
@@ -26,7 +28,8 @@ use oxideav_av1::encoder::{
     write_obu_with_size, write_sequence_header_obu,
 };
 use oxideav_av1::obu::{ObuIter, ObuType};
-use oxideav_av1::sequence_header::{OperatingPoint, parse_sequence_header};
+use oxideav_av1::sequence_header::OperatingPoint;
+use oxideav_av1::sequence_header::parse_sequence_header;
 
 /// A little moving-gradient source so successive frames differ.
 fn source_frames(n: usize, w: u32, h: u32) -> Vec<Yuv420Frame> {
@@ -199,7 +202,7 @@ fn session_operating_point_selection_applies_per_temporal_unit() {
     let full = decode_av1_spec(&ivf).expect("full decode");
 
     // Drive the session TU by TU at operating point 1.
-    let reader = oxideav_av1::encoder::IvfReader::new(&ivf).expect("ivf parses");
+    let reader = oxideav_av1::ivf::IvfReader::new(&ivf).expect("ivf parses");
     let records = reader.read_all().expect("records parse");
     let mut session = SpecDecodeSession::new();
     session.set_operating_point(1).expect("no seq cached yet");

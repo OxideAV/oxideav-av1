@@ -33,6 +33,68 @@ jobs:
       os_matrix: '["windows-latest"]'
       extra_test_args: "--lib"
     secrets: inherit
+  # #37 — the `decoder` / `encoder` / `registry` feature matrix. The
+  # default build (all three) is what `ci` / `ci-win` run; this job
+  # holds every other selection to the same bar: it builds, clippy is
+  # clean with `-D warnings` on every target (no dead code in a
+  # single-half build), every test target compiles, and the unit tests
+  # plus the conformance suites that the selection keeps pass. A build
+  # with neither half must stop at the one `compile_error!`.
+  features:
+    name: features (${{ matrix.features }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Decoder-only selections run every test they keep (the
+          # conformance corpus included).
+          - features: "decoder"
+            tests: ""
+          - features: "decoder,registry"
+            tests: ""
+          # Selections with the encoder run the unit tests and the
+          # feature-contract test; the encoder's integration suites
+          # (hours) run in `ci` under the default features.
+          - features: "encoder"
+            tests: "--lib --test feature_matrix"
+          - features: "encoder,registry"
+            tests: "--lib --test feature_matrix"
+          - features: "decoder,encoder"
+            tests: "--lib --test feature_matrix"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - name: Check
+        run: cargo check --no-default-features --features "${{ matrix.features }}"
+      - name: Clippy (all targets, -D warnings)
+        run: cargo clippy --all-targets --no-deps --no-default-features --features "${{ matrix.features }}" -- -D warnings
+      - name: Build every test target and example
+        run: cargo test --no-run --no-default-features --features "${{ matrix.features }}"
+      - name: Test
+        run: cargo test --no-default-features --features "${{ matrix.features }}" ${{ matrix.tests }}
+  features-none:
+    name: features (none -> compile_error)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Neither half selected must fail with the one clear error
+        run: |
+          if cargo check --no-default-features 2> err.log; then
+            echo "a build with neither half must not compile"; exit 1
+          fi
+          grep -q "enable at least one of the \`decoder\` / \`encoder\` features" err.log
+          if cargo check --no-default-features --features registry 2> err.log; then
+            echo "a registry-only build must not compile"; exit 1
+          fi
+          grep -q "enable at least one of the \`decoder\` / \`encoder\` features" err.log
   # #33 — bare WebAssembly. `wasm32-unknown-unknown` compiles
   # `Instant::now()` and `thread::spawn` but traps on them at run time,
   # so the library check is backed by a run: `wasm-probe/` decodes a

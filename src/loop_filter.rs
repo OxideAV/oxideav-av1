@@ -218,6 +218,7 @@ impl<S: Sample> PlaneBuffer<'_, S> {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// Caller-supplied frame-level inputs the §7.14 driver consults.
 ///
 /// All §5.9.11 / §5.9.18 / §5.5 / §5.9.5 fields come straight from
@@ -297,6 +298,7 @@ pub struct LoopFilterFrameContext<'a> {
     pub mi_size: &'a dyn Fn(u32, u32) -> usize,
 }
 
+#[cfg(feature = "encoder")]
 impl std::fmt::Debug for LoopFilterFrameContext<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LoopFilterFrameContext")
@@ -318,6 +320,7 @@ impl std::fmt::Debug for LoopFilterFrameContext<'_> {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14.1 top-level loop-filter driver — av1-spec p.307 lines
 /// 16959-16970.
 ///
@@ -335,6 +338,7 @@ pub fn loop_filter_frame<S: Sample>(
     loop_filter_rows(ctx, planes, 0, ctx.mi_rows);
 }
 
+#[cfg(feature = "encoder")]
 /// r464 — [`loop_filter_frame`] restricted to the edges whose `row`
 /// lies in `mi_row_start..mi_row_end` (both passes, every plane). On
 /// the whole range this IS the frame process; on a band it is the
@@ -371,6 +375,7 @@ pub fn loop_filter_rows<S: Sample>(
     }
 }
 
+#[cfg(feature = "encoder")]
 /// r475 — one plane, one pass of [`loop_filter_rows`] over the edge
 /// rows `mi_row_start .. mi_row_end`, with the samples addressed
 /// through a row window of the plane (`window_row0` = the plane row
@@ -413,6 +418,7 @@ pub(crate) fn loop_filter_rows_window<S: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — split a row-major plane into disjoint mutable row windows
 /// `[ start, end )` (sorted, non-overlapping, in plane rows).
 pub(crate) fn row_windows_mut<'a, T>(
@@ -434,6 +440,7 @@ pub(crate) fn row_windows_mut<'a, T>(
     out
 }
 
+#[cfg(feature = "decoder")]
 /// r475 — run `jobs` on up to `threads` scoped workers (a shared
 /// queue; serial when `threads <= 1`). Each job owns its disjoint
 /// slice of the picture, so the result is the serial result.
@@ -465,6 +472,7 @@ pub(crate) fn run_jobs<'a>(threads: usize, jobs: Vec<Box<dyn FnOnce() + Send + '
     });
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14.2 per-edge driver — av1-spec p.307-310 lines 16994-17126.
 ///
 /// `plane` is `0` (Y), `1` (U), `2` (V). `pass` is `0` for vertical
@@ -485,6 +493,7 @@ pub fn loop_filter_edge<S: Sample>(
     loop_filter_edge_in(ctx, plane_buf, plane, pass, row, col, 0);
 }
 
+#[cfg(feature = "encoder")]
 /// [`loop_filter_edge`] over one plane buffer that may be a row
 /// WINDOW of the plane: `window_row0` is the plane row its row 0
 /// holds (`0` for the whole plane). The §7.14.2 gates run in frame
@@ -616,6 +625,7 @@ pub(crate) fn loop_filter_edge_in<S: Sample>(
 // §7.14.2 / §7.14.4 — the per-cell edge inputs, gathered once.
 // =====================================================================
 
+#[cfg(feature = "decoder")]
 /// The block-independent §7.14.4 / §7.14.5 inputs: the frame's
 /// loop-filter levels, deltas and segmentation alt-LF features.
 #[doc(hidden)]
@@ -639,7 +649,9 @@ pub struct LfLevelParams {
     pub seg_alt_lf_data: [[i16; 4]; 8],
 }
 
+#[cfg(feature = "decoder")]
 impl LfLevelParams {
+    #[cfg(feature = "decoder")]
     /// §7.14.4 `modeType` + §7.14.5 `lvl` for one block and one
     /// `i = plane == 0 ? pass : plane + 1`. `segment` is the block's
     /// `SegmentIds[ ][ ]` (`u8::MAX` = none), `delta_lf` its
@@ -678,6 +690,7 @@ impl LfLevelParams {
         lvl_seg as u8
     }
 
+    #[cfg(feature = "decoder")]
     /// The `DeltaLFs[ ][ ][ idx ]` slot §7.14.4 reads for `i`.
     #[inline]
     #[must_use]
@@ -686,6 +699,7 @@ impl LfLevelParams {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// §7.14.4 `limit` / `blimit` / `thresh` for every `lvl` at one
 /// sharpness.
 fn strength_table(sharpness: u8) -> [[u8; 3]; MAX_LOOP_FILTER as usize + 1] {
@@ -708,6 +722,7 @@ fn strength_table(sharpness: u8) -> [[u8; 3]; MAX_LOOP_FILTER as usize + 1] {
     })
 }
 
+#[cfg(feature = "decoder")]
 /// Every per-cell input the §7.14.2 edge loop consults, gathered once
 /// per frame: `lvl` for each of the four `i` slots (§7.14.4 / §7.14.5
 /// evaluated at the cell), `MiSizes`, the `Skips && is_inter` term of
@@ -733,7 +748,9 @@ pub struct LfEdgeTable {
     pub(crate) strength: [[u8; 3]; MAX_LOOP_FILTER as usize + 1],
 }
 
+#[cfg(feature = "decoder")]
 impl LfEdgeTable {
+    #[cfg(feature = "decoder")]
     /// An empty table for an `mi_rows × mi_cols` frame; the caller
     /// fills the per-cell arrays (see [`Self::tx_dims`]).
     #[allow(clippy::too_many_arguments)]
@@ -774,6 +791,7 @@ impl LfEdgeTable {
         t
     }
 
+    #[cfg(feature = "decoder")]
     /// `(rows, cols)` of plane `plane`'s `LoopfilterTxSizes` grid: the
     /// `row >> subY` / `col >> subX` indices §7.14.2 forms for
     /// `row < MiRows`, `col < MiCols`.
@@ -797,6 +815,7 @@ impl LfEdgeTable {
         (rows, cols)
     }
 
+    #[cfg(feature = "encoder")]
     /// Build the table through a closure-driven context (the reference
     /// path; the decoder fills it straight from its grids).
     #[must_use]
@@ -842,6 +861,7 @@ impl LfEdgeTable {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// [`loop_filter_rows_window`] over a precomputed [`LfEdgeTable`]:
 /// the same §7.14.2 gates, §7.14.3 sizes and §7.14.4 strengths, read
 /// from the table instead of re-derived per edge.
@@ -1006,9 +1026,11 @@ pub fn loop_filter_rows_window_table<S: Sample>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// Lanes of [`filter_edge4`]: the `MI_SIZE` lines of one edge.
 const LANES: usize = MI_SIZE;
 
+#[cfg(feature = "decoder")]
 /// §7.14.6.1 sample filtering of the four lines of one edge at once
 /// (`s[ q0 + k * along ]` the first sample past the edge on line `k`,
 /// `across` the step across it; every tap inside `s`). The lines are
@@ -1204,6 +1226,7 @@ pub fn filter_size(tx_sz: usize, prev_tx_sz: usize, pass: u8, plane: u8) -> u32 
 // §7.14.4 — Adaptive filter strength process. av1-spec p.311.
 // =====================================================================
 
+#[cfg(feature = "encoder")]
 /// §7.14.4 output bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FilterStrength {
@@ -1218,6 +1241,7 @@ pub struct FilterStrength {
     pub thresh: u8,
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14.4 — Derive `(lvl, limit, blimit, thresh)` for the per-edge
 /// cell at `(row, col, plane, pass)`.
 #[must_use]
@@ -1281,6 +1305,7 @@ pub fn adaptive_filter_strength(
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.14.5 — Adaptive filter strength selection. av1-spec p.311-312.
 #[must_use]
 pub fn adaptive_filter_strength_selection(
@@ -1712,6 +1737,7 @@ fn filter4_clamp(value: i32, bit_depth: u8) -> i32 {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "encoder")]
     #[allow(clippy::too_many_arguments)]
     fn make_ctx<'a>(
         mi_rows: u32,
@@ -1758,6 +1784,7 @@ mod tests {
 
     // --- §7.14.4 / §7.14.5 strength derivation --------------------
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn strength_returns_zero_when_loop_filter_level_zero() {
         let ctx = make_ctx(
@@ -1779,6 +1806,7 @@ mod tests {
         assert_eq!(s.lvl, 0);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn strength_basic_table_lvl_32_sharp_0() {
         let ctx = make_ctx(
@@ -1806,6 +1834,7 @@ mod tests {
         assert_eq!(s.thresh, 2);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn strength_intra_ref_delta_lifts_lvl() {
         let mut ctx = make_ctx(
@@ -1831,6 +1860,7 @@ mod tests {
         assert_eq!(s.lvl, 15);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn strength_clipped_at_max_loop_filter() {
         let mut ctx = make_ctx(
@@ -1980,6 +2010,7 @@ mod tests {
 
     // --- §7.14.1 driver iteration ---------------------------------
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn driver_iterates_correct_edge_count_for_2x2_mi_grid() {
         use std::cell::Cell;
@@ -2035,6 +2066,8 @@ mod tests {
 
     // --- r481 table-driven edge loop ------------------------------
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// Deterministic LCG for the randomized equivalence checks.
     fn lcg(state: &mut u64) -> u32 {
         *state = state
@@ -2043,6 +2076,8 @@ mod tests {
         (*state >> 33) as u32
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     #[test]
     fn table_level_matches_strength_selection() {
         let mut st = 7u64;
@@ -2122,6 +2157,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     #[test]
     fn table_edge_loop_matches_closure_driver() {
         let mut st = 11u64;

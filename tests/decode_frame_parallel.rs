@@ -5,6 +5,9 @@
 //! frames collected only after the whole stream was submitted. Under a
 //! budget the reference frames decode on workers too, each waiting only
 //! for the slots it reads.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
 use oxideav_av1::decoder::{SpecDecodeSession, decode_av1_spec};
 use oxideav_av1::encoder::{Yuv420Frame, encode_pyramid_gop_yuv420_with_q};

@@ -5,6 +5,12 @@
 //!
 //! Spec provenance: `docs/video/av1/av1-spec.txt` §5.12, §6.11, §7.3
 //! (incl. §7.3.2 decode camera tile process).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg_attr(
+    not(all(feature = "decoder", feature = "encoder", feature = "registry")),
+    allow(unused_imports)
+)]
 
 use oxideav_av1::Error;
 use oxideav_av1::decoder::SpecFrame;
@@ -354,6 +360,7 @@ fn conformance_gate_rejects_out_of_envelope_inputs() {
 /// byte-exact to the camera reconstruction.
 #[test]
 fn camera_grid_2x2_reassembles_through_anchor_tile_rows() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_camera_frame_yuv420_tiles;
     let anchor = textured(11, 128, 128);
     let cam = camera_view(&anchor);
@@ -388,6 +395,7 @@ fn camera_grid_2x2_reassembles_through_anchor_tile_rows() {
 /// per-row tile-list assembly.
 #[test]
 fn lossless_camera_tile_rows_reproduce_the_source() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_camera_frame_yuv420_tiles;
     let anchor = textured(13, 64, 128);
     let cam = camera_view(&anchor);
@@ -421,6 +429,7 @@ fn lossless_camera_tile_rows_reproduce_the_source() {
 /// historical flat-quantiser shape.
 #[test]
 fn qm_camera_frame_elects_and_reassembles() {
+    #[cfg(feature = "encoder")]
     use oxideav_av1::encoder::encode_camera_frame_yuv420_tiles_qm;
     // "Natural" texture (smooth waves + per-frame re-rolled grain,
     // the measured QM-election regime from `tests/qm_ab.rs`): the

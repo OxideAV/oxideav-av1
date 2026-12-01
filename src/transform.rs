@@ -1066,6 +1066,7 @@ pub fn inverse_identity(t: &mut [i64], n: u32) {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.13.3 2D inverse transform dispatcher (av1-spec p.305-307).
 ///
 /// Consumes `dequant` (the post-§7.12.3-step-1 `Dequant[i][j]` array
@@ -1793,6 +1794,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_dct_dct_4x4_dc_only() {
         // Dequant = [4096, 0, ...]; row pass yields [2896; 4] row 0,
@@ -1806,6 +1808,7 @@ mod tests {
         assert_eq!(residual, vec![128; 16]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_dct_dct_zero_yields_zero() {
         let dequant = vec![0i64; 16];
@@ -1813,6 +1816,7 @@ mod tests {
         assert_eq!(residual, vec![0; 16]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_idtx_4x4_with_dc_only() {
         // Pure identity row + column for TX_4X4 (n = 2):
@@ -1830,6 +1834,7 @@ mod tests {
         assert_eq!(residual, expected);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_lossless_zero_yields_zero() {
         let dequant = vec![0i64; 16];
@@ -1837,6 +1842,7 @@ mod tests {
         assert_eq!(residual, vec![0; 16]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_rectangular_4x8_zero_yields_zero() {
         // TX_4X8: w = 4, h = 8, |log2W - log2H| = 1 ⇒ rectangular
@@ -1846,6 +1852,7 @@ mod tests {
         assert_eq!(residual, vec![0; 32]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_8x8_zero_yields_zero() {
         let dequant = vec![0i64; 64];
@@ -1853,6 +1860,7 @@ mod tests {
         assert_eq!(residual, vec![0; 64]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_16x16_zero_yields_zero() {
         let dequant = vec![0i64; 256];
@@ -1860,6 +1868,7 @@ mod tests {
         assert_eq!(residual, vec![0; 256]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_32x32_zero_yields_zero() {
         let dequant = vec![0i64; 1024];
@@ -1867,6 +1876,7 @@ mod tests {
         assert_eq!(residual, vec![0; 1024]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_64x64_zero_yields_zero() {
         let dequant = vec![0i64; 4096];
@@ -1874,6 +1884,7 @@ mod tests {
         assert_eq!(residual, vec![0; 4096]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_flipadst_zero_yields_zero() {
         // FLIPADST_FLIPADST should also produce zero on zero input —
@@ -1883,6 +1894,7 @@ mod tests {
         assert_eq!(residual, vec![0; 64]);
     }
 
+    #[cfg(feature = "encoder")]
     #[test]
     fn transform_2d_h_v_variants_zero_yields_zero() {
         // V_DCT / H_DCT / V_ADST / H_ADST / V_FLIPADST / H_FLIPADST

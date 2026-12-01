@@ -15,8 +15,11 @@
 //! (`decoder::SpecDecodeSession` / `decode_av1_spec`) — the full
 //! conformance-validated surface, not the historical intra-only
 //! encoder-mirror path.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "registry")]
 
-use oxideav_av1::registry::{CODEC_ID_STR, make_decoder, register, register_codecs};
+use oxideav_av1::registry::make_decoder;
+use oxideav_av1::registry::{CODEC_ID_STR, register, register_codecs};
 
 use oxideav_core::{
     CodecId, CodecParameters, CodecRegistry, CodecTag, Error as CoreError, Frame, Packet,

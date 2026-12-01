@@ -15,6 +15,8 @@
 //! caller-supplied pixel region is coded pixel-exact (asserted
 //! against the INPUT planes on every frame) while the rest of the
 //! frame stays on the lossy ladder.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
 use oxideav_av1::decoder::decode_av1_spec;
 use oxideav_av1::encoder::{

@@ -417,8 +417,10 @@ pub enum VarTxNodeKind {
 mod tests {
     use super::*;
     use crate::cdf::{BLOCK_8X8, BLOCK_32X32, BLOCK_64X64, TX_8X8, TX_16X16, TX_32X32, TX_64X64};
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
+    #[cfg(feature = "decoder")]
     /// Bridge helper: build a fresh `(SymbolWriter, TileCdfContext)`,
     /// run `f`, finish, replay the bytes through a `SymbolDecoder`
     /// against a parallel `TileCdfContext` running the matching
@@ -462,6 +464,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `tx_size == max_rect_tx_size` on a sub-BLOCK_4X4 (here:
     /// BLOCK_8X8) block where the §5.11.15 guard fires emits
     /// `tx_depth = 0` and round-trips.
@@ -471,6 +474,7 @@ mod tests {
         assert_eq!(depth, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// `tx_size == Split_Tx_Size[max_rect_tx_size]` on BLOCK_8X8 emits
     /// `tx_depth = 1`.
     #[test]
@@ -480,6 +484,7 @@ mod tests {
         assert_eq!(depth, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// `tx_size` two splits down from `max_rect_tx_size` emits
     /// `tx_depth = 2` (the `Default_Tx_*Cdf` row length cap).
     #[test]
@@ -490,6 +495,7 @@ mod tests {
         assert_eq!(depth, 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// On the Lossless arm the writer emits NO symbol and the
     /// caller's `tx_size` MUST be TX_4X4.
     #[test]
@@ -498,6 +504,7 @@ mod tests {
         assert_eq!(depth, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// On the `!tx_mode_select` arm the writer emits NO symbol and
     /// the caller's `tx_size` MUST be `max_rect_tx_size`.
     #[test]
@@ -599,6 +606,7 @@ mod tests {
         assert!(matches!(err, Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
     /// Bridge helper for the §5.11.17 var-tx recursion: emit a
     /// caller-supplied [`VarTxNode`] tree, finish, then replay the
     /// bytes through a parallel `SymbolDecoder` running the matching
@@ -618,6 +626,7 @@ mod tests {
         splits
     }
 
+    #[cfg(feature = "decoder")]
     /// Decoder-side §5.11.17 replay: walks the same tree shape the
     /// writer emitted and consumes one `txfm_split S()` per non-
     /// terminal node, in matching spec-recursion order. This is the
@@ -653,6 +662,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// A single-leaf root at TX_16X16 (non-terminal) emits one
     /// `txfm_split = 0` symbol; decoder recovers `0`.
     #[test]
@@ -666,6 +676,7 @@ mod tests {
         assert_eq!(splits, vec![0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// A leaf at the spec-forced terminal (`tx_size == TX_4X4`) emits
     /// NO symbol (decoder reads nothing too).
     #[test]
@@ -679,6 +690,7 @@ mod tests {
         assert!(splits.is_empty());
     }
 
+    #[cfg(feature = "decoder")]
     /// A split at TX_16X16 → 4× TX_8X8 leaves emits `1` for the root
     /// split followed by four leaf `0`s (one per child since none of
     /// the children is at the spec-forced terminal yet — TX_8X8 is
@@ -704,6 +716,7 @@ mod tests {
         assert_eq!(splits, vec![1, 0, 0, 0, 0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// Two-level split: TX_32X32 → 4× TX_16X16, each of which splits
     /// to 4× TX_8X8 leaves. depth-2 (MAX_VARTX_DEPTH) leaves at
     /// TX_8X8 emit no symbol (spec-forced terminal).

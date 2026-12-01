@@ -1688,19 +1688,23 @@ fn derive_coded_lossless(qp: &QuantizationParams, sp: &SegmentationParams) -> bo
 mod tests {
     use super::*;
     use crate::frame_header::parse_frame_header;
+    #[cfg(feature = "decoder")]
     use crate::sequence_header::parse_sequence_header;
 
     // Same sequence-header payloads the parser-side tests use.
+    #[cfg(feature = "decoder")]
     fn tiny_seq() -> SequenceHeader {
         let seq_payload: &[u8] = &[0x00, 0x00, 0x00, 0x01, 0x9f, 0xfb, 0xff, 0xf3, 0x00, 0x80];
         parse_sequence_header(seq_payload).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     fn screen_content_seq() -> SequenceHeader {
         let seq_payload: &[u8] = &[0x18, 0x1d, 0xbf, 0xff, 0xf2, 0x01];
         parse_sequence_header(seq_payload).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     fn assert_round_trip(payload: &[u8], seq: &SequenceHeader) -> FrameHeader {
         let parsed = parse_frame_header(payload, seq).expect("parser baseline");
         let written = write_frame_header_obu(&parsed, seq);
@@ -1711,17 +1715,20 @@ mod tests {
         reparsed
     }
 
+    #[cfg(feature = "decoder")]
     const TINY_FRAME_PAYLOAD: &[u8] = &[
         0x10, 0x00, 0xbc, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00, 0x00, 0x78, 0x9d, 0x76, 0x2f, 0x67,
         0x6c, 0xc7, 0xee, 0x51, 0x80,
     ];
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_tiny_key_frame() {
         let seq = tiny_seq();
         assert_round_trip(TINY_FRAME_PAYLOAD, &seq);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_screen_content_intra_only() {
         // FRAME OBU payload from screen-content fixture.
@@ -1739,6 +1746,7 @@ mod tests {
         let _ = seq;
     }
 
+    #[cfg(feature = "decoder")]
     fn build_minimal_intra_fh(seq: &SequenceHeader, frame_w: u32, frame_h: u32) -> FrameHeader {
         use crate::uncompressed_header_tail::FrameRestorationType;
 
@@ -1864,6 +1872,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_tiny_seq() {
         let seq = tiny_seq();
@@ -1876,6 +1885,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_lossless() {
         let mut seq = tiny_seq();
@@ -1915,6 +1925,7 @@ mod tests {
         let _ = &mut seq;
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_qm() {
         let seq = tiny_seq();
@@ -1932,6 +1943,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_delta_q_offsets() {
         let seq = tiny_seq();
@@ -1951,6 +1963,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_cdef_strengths() {
         let seq = tiny_seq();
@@ -1982,6 +1995,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_lr() {
         use crate::uncompressed_header_tail::FrameRestorationType;
@@ -2009,6 +2023,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn round_trip_tiny_key_frame_byte_exact_prefix() {
         // The parser-side TINY_FRAME_PAYLOAD round-trip — we already
@@ -2023,6 +2038,7 @@ mod tests {
         assert_eq!(reparsed.bits_consumed, 72);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_segmentation() {
         use crate::uncompressed_header_tail::SEG_LVL_ALT_Q;
@@ -2046,6 +2062,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_render_size_diff() {
         let seq = tiny_seq();
@@ -2062,6 +2079,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_with_loop_filter_deltas() {
         let seq = tiny_seq();
@@ -2086,6 +2104,7 @@ mod tests {
         assert_eq!(parsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn synthetic_intra_round_trip_show_existing_frame() {
         // show-existing-frame requires a different seq (one with the

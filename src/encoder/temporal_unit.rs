@@ -110,25 +110,31 @@ mod tests {
     use crate::encoder::sequence_obu::write_sequence_header_obu;
     use crate::frame_header::parse_frame_header;
     use crate::obu::{ObuIter, ObuType};
+    #[cfg(feature = "decoder")]
     use crate::sequence_header::parse_sequence_header;
 
     // Tiny-i-only-16x16-prof0 sequence header payload, also used by
     // the parser- and writer-side tests.
+    #[cfg(feature = "decoder")]
     const TINY_SEQ_PAYLOAD: &[u8] = &[0x00, 0x00, 0x00, 0x01, 0x9f, 0xfb, 0xff, 0xf3, 0x00, 0x80];
     // Tiny-i-only-16x16-prof0 frame header payload.
+    #[cfg(feature = "decoder")]
     const TINY_FRAME_PAYLOAD: &[u8] = &[
         0x10, 0x00, 0xbc, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00, 0x00, 0x78, 0x9d, 0x76, 0x2f, 0x67,
         0x6c, 0xc7, 0xee, 0x51, 0x80,
     ];
 
+    #[cfg(feature = "decoder")]
     fn tiny_seq() -> SequenceHeader {
         parse_sequence_header(TINY_SEQ_PAYLOAD).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     fn tiny_fh(seq: &SequenceHeader) -> FrameHeader {
         parse_frame_header(TINY_FRAME_PAYLOAD, seq).unwrap()
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn encode_sequence_header_obu_round_trips_through_parser() {
         let seq = tiny_seq();
@@ -149,6 +155,7 @@ mod tests {
         assert_eq!(reparsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn encode_frame_header_obu_round_trips_through_parser() {
         let seq = tiny_seq();
@@ -163,6 +170,7 @@ mod tests {
         assert_eq!(reparsed, expected);
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn encode_temporal_unit_emits_td_sh_fh_in_order() {
         let seq = tiny_seq();
@@ -198,6 +206,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     #[test]
     fn encode_temporal_unit_without_sh_omits_sequence_header() {
         let seq = tiny_seq();

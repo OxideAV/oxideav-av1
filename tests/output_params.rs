@@ -13,9 +13,14 @@
 //! `yuv422p`, 4:4:4 8/10-bit `yuv444p` / `yuv444p10le`, monochrome
 //! 8/10-bit `gray` / `gray10le`, 4:2:0 12-bit `yuv420p12le`, each at
 //! the encoded size, `color_range=tv`).
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
+#![cfg(feature = "registry")]
 
-use oxideav_av1::encoder::ivf::{IvfReader, IvfWriter};
-use oxideav_av1::registry::{make_decoder, make_encoder};
+use oxideav_av1::encoder::ivf::IvfWriter;
+use oxideav_av1::ivf::IvfReader;
+use oxideav_av1::registry::make_decoder;
+use oxideav_av1::registry::make_encoder;
 use oxideav_core::{
     CodecId, CodecParameters, ColorPrimaries, ColorRange, ColorSignal, Decoder, Error, Frame,
     MatrixCoefficients, Packet, PixelFormat, TimeBase, TransferCharacteristics, VideoFrame,

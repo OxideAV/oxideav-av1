@@ -291,6 +291,7 @@ pub const MV_OFFSET_BITS: usize = 10;
 /// has a horizontal and vertical component (`comp = 0..1`).
 pub const MV_COMPS: usize = 2;
 
+#[cfg(feature = "encoder")]
 /// `MV_JOINT_ZERO` (§6.10.27, av1-spec p.186 — "MV Joint" table) — the
 /// §5.11.31 `mv_joint` ordinal for "both components are zero" (no
 /// `read_mv_component()` calls fire).
@@ -382,6 +383,7 @@ pub const DELTA_LF_SMALL: usize = 3;
 /// `delta_lf_multi == 0`, `frameLfCount = 1`.
 pub const FRAME_LF_COUNT: usize = 4;
 
+#[cfg(feature = "decoder")]
 /// `MAX_LOOP_FILTER` (§3, av1-spec p.16) — the §5.11.13 `Clip3(
 /// -MAX_LOOP_FILTER, MAX_LOOP_FILTER, ...)` bound on the running
 /// `DeltaLF[ i ]` accumulator. The §6.10.2 `Clip3(0, MAX_LOOP_FILTER,
@@ -883,6 +885,7 @@ pub const EIGHTTAP_SMOOTH: u8 = 1;
 /// f(2) returning `2`.
 pub const EIGHTTAP_SHARP: u8 = 2;
 
+#[cfg(feature = "encoder")]
 /// `BILINEAR` — §6.8.9 `interpolation_filter` ordinal `3`. 2-tap
 /// bilinear filter. Reachable only via the §5.9.10 frame-level f(2)
 /// = 3 path (the §5.11.x block-level S() codes only three switchable
@@ -10808,6 +10811,7 @@ impl TileCdfContext {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// §8.3.2 `eob_extra`: the cdf is
     /// `TileEobExtraCdf[ txSzCtx ][ ptype ][ ctx ]`, where `ctx` is the
     /// `eob_extra` context (`0..EOB_COEF_CONTEXTS`). Returns `None` for an
@@ -10831,6 +10835,7 @@ impl TileCdfContext {
     // compile-time-length symbol reads of the §5.11.39 walk.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     #[inline]
     pub(crate) fn eob_extra_row(
         &mut self,
@@ -11440,6 +11445,7 @@ pub fn get_segment_id(
     Some(seg)
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.9 `neg_deinterleave` — the spec helper that reconstructs a
 /// `segment_id` from the on-wire `diff` (the §5.11.9 `S()` symbol) the
 /// caller-known `ref` value (the §5.11.9 `pred` derivation), and the
@@ -11515,6 +11521,7 @@ pub fn neg_deinterleave(diff: u32, r: u32, max: u32) -> u32 {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// Analytic inverse of [`neg_deinterleave`] — the §5.11.9 encoder-side
 /// helper that derives the `diff` symbol the §8.2.6 `S()` write must
 /// emit so that the decoder's `neg_deinterleave( diff, pred, max )`
@@ -11602,6 +11609,7 @@ pub fn neg_interleave(segment_id: u32, pred: u32, max: u32) -> u32 {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.31 `read_mv()` `MvCtx` derivation. Returns
 /// [`MV_INTRABC_CONTEXT`] when `use_intrabc == 1` and `0` otherwise;
 /// the result is the first index into every `Mv*Cdf` selector above.
@@ -11768,6 +11776,7 @@ pub struct PaletteColorContext {
     pub color_context_hash: usize,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.50 `get_palette_color_context` core — derives the
 /// [`PaletteColorContext`] from the three palette-neighbour indices that
 /// the spec function reads out of `colorMap` (left = `colorMap[r][c-1]`,
@@ -11817,14 +11826,18 @@ pub fn palette_color_context_from_neighbors(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PaletteNeighbourEntry {
     /// `ColorOrder[ ]`.
+    #[cfg(feature = "decoder")]
     pub color_order: [u8; PALETTE_COLORS],
     /// The inverse permutation: `rank[ ColorOrder[ i ] ] = i` — the
     /// `palette_color_idx` symbol that selects a given colour.
+    #[cfg(feature = "encoder")]
     pub rank: [u8; PALETTE_COLORS],
     /// `ColorContextHash`.
+    #[cfg(feature = "decoder")]
     pub color_context_hash: u8,
     /// `Palette_Color_Context[ ColorContextHash ]`, `None` on the
     /// spec's `-1` sentinels.
+    #[cfg(feature = "encoder")]
     pub ctx: Option<u8>,
 }
 
@@ -11852,14 +11865,22 @@ pub(crate) fn palette_neighbour_table() -> &'static [PaletteNeighbourEntry; 729]
             let (l, al, a) = (nb(key / 81), nb(key / 9 % 9), nb(key % 9));
             let pcc = palette_color_context_literal(l, al, a, PALETTE_COLORS)
                 .expect("in-range neighbours");
-            let mut rank = [0u8; PALETTE_COLORS];
-            for (i, &c) in pcc.color_order.iter().enumerate() {
-                rank[usize::from(c)] = i as u8;
-            }
+            #[cfg(feature = "encoder")]
+            let rank = {
+                let mut rank = [0u8; PALETTE_COLORS];
+                for (i, &c) in pcc.color_order.iter().enumerate() {
+                    rank[usize::from(c)] = i as u8;
+                }
+                rank
+            };
             PaletteNeighbourEntry {
+                #[cfg(feature = "decoder")]
                 color_order: pcc.color_order,
+                #[cfg(feature = "encoder")]
                 rank,
+                #[cfg(feature = "decoder")]
                 color_context_hash: pcc.color_context_hash as u8,
+                #[cfg(feature = "encoder")]
                 ctx: palette_color_ctx(pcc.color_context_hash).map(|c| c as u8),
             }
         })
@@ -11936,6 +11957,7 @@ fn palette_color_context_literal(
     })
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.50 `get_palette_color_context( colorMap, r, c, n )` — the
 /// spec-faithful 2-D entry point. `color_map` is a row-major slice of
 /// palette indices with `stride` entries per row; `(r, c)` is the
@@ -11994,6 +12016,7 @@ pub enum PalettePlane {
     Uv,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.49 `palette_tokens( )` per-plane walker — decodes one plane's
 /// `ColorMap{Y,UV}` from a [`SymbolDecoder`] and an initialised
 /// [`TileCdfContext`].
@@ -12161,6 +12184,7 @@ pub fn palette_tokens_plane(
     Ok(())
 }
 
+#[cfg(feature = "decoder")]
 /// §7.11.4 palette prediction process (av1-spec p.286) — the per-
 /// transform-block sample-generation leaf for palette-coded intra
 /// blocks. Writes `pred[ i ][ j ] = palette[ map[ y*4 + i ][ x*4 + j ] ]`
@@ -13759,6 +13783,7 @@ pub struct QuantizerParams {
 }
 
 impl QuantizerParams {
+    #[cfg(feature = "encoder")]
     /// Default-construct a `QuantizerParams` with all-zero deltas, no
     /// segmentation, and 8-bit depth. Useful as a neutral starting
     /// state for tests + the §5.11.5 walker's intra-only path.
@@ -13880,6 +13905,7 @@ pub fn dequant_denom(tx_size: usize) -> i64 {
     }
 }
 
+#[cfg(feature = "encoder")]
 /// §7.12.3 step-1 dequantization (av1-spec p.294-295) — replaces the
 /// r182 placeholder identity dequant in the `residual()` /
 /// `transform_block_emit` path.
@@ -14085,6 +14111,7 @@ pub const TX_TYPE_INTER_INV_SET2: [usize; 12] = [
 /// `inter_tx_type` when `set == TX_SET_INTER_3`.
 pub const TX_TYPE_INTER_INV_SET3: [usize; 2] = [IDTX, DCT_DCT];
 
+#[cfg(feature = "encoder")]
 /// §5.11.47 forward (encode-side) `TxType -> intra_tx_type` /
 /// `inter_tx_type` ordinal lookup — the inverse of the §5.11.47 read
 /// path's `Tx_Type_*_Inv_Set{1,2,3}[ symbol ] -> TxType` inversion
@@ -14118,6 +14145,7 @@ pub fn tx_type_to_symbol(set: u32, is_inter: bool, tx_type: usize) -> Option<u32
     table.iter().position(|&t| t == tx_type).map(|p| p as u32)
 }
 
+#[cfg(feature = "decoder")]
 /// Per-block §5.11.34 `residual()` quantiser / tx-type context — the
 /// fields the §5.11.47 `transform_type` reader, §5.11.40
 /// `compute_tx_type` derivation, and §7.12.3 step-1 dequant loop need
@@ -14213,7 +14241,9 @@ pub struct ResidualContext {
     pub enable_intra_edge_filter: bool,
 }
 
+#[cfg(feature = "decoder")]
 impl ResidualContext {
+    #[cfg(feature = "encoder")]
     /// Neutral / DC-only `ResidualContext` — `base_q_idx` configurable,
     /// every other slot at its spec default (no QM, no segmentation,
     /// `UVMode = DC_PRED`). Useful for the §5.11.5 walker's reachable
@@ -14243,6 +14273,7 @@ impl ResidualContext {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.47 `transform_type( x4, y4, txSz )` outcome — the decoded
 /// luma `TxType` ordinal plus the `TxTypes[ y4 + j ][ x4 + i ]`
 /// grid-stamp footprint the caller writes back.
@@ -14433,6 +14464,7 @@ impl PartitionWalker {
 }
 
 impl PartitionWalker {
+    #[cfg(feature = "encoder")]
     /// r464 — diagnostic: the names of the fields on which `self` and
     /// `other` differ (empty when equal).
     #[doc(hidden)]
@@ -14483,9 +14515,6 @@ impl PartitionWalker {
         }
         if self.walk_avail_l != other.walk_avail_l {
             out.push("walk_avail_l");
-        }
-        if self.inter_pred_scratch != other.inter_pred_scratch {
-            out.push("inter_pred_scratch");
         }
         if !pal_eq_i32(&self.local_warp_params, &other.local_warp_params) {
             out.push("local_warp_params");
@@ -14660,6 +14689,7 @@ impl PartitionWalker {
 }
 
 impl PartitionWalker {
+    #[cfg(feature = "decoder")]
     /// `transform_type( x4, y4, txSz )` per §5.11.47 (av1-spec p.99-100).
     /// Decodes the per-luma-TU `TxType` from the bitstream and emits
     /// the value the caller stamps into `TxTypes[ y4 + j ][ x4 + i ]`.
@@ -15960,6 +15990,7 @@ pub const RESTORE_SGRPROJ: u8 = 2;
 /// §5.11.58 `restoration_type` S() then picks NONE / WIENER / SGRPROJ.
 pub const RESTORE_SWITCHABLE: u8 = 3;
 
+#[cfg(feature = "decoder")]
 /// `SUPERRES_NUM` (§3) — numerator of the super-resolution ratio.
 /// Re-exported locally for the §5.11.57 unit-window arithmetic (the
 /// canonical definition lives in [`crate::frame_header::SUPERRES_NUM`]).
@@ -15984,6 +16015,7 @@ fn count_units_in_frame(unit_size: u32, frame_size: u32) -> u32 {
     core::cmp::max((frame_size + (unit_size >> 1)) / unit_size, 1)
 }
 
+#[cfg(feature = "encoder")]
 /// Public wrapper over the §5.11.57 [`count_units_in_frame`] helper so
 /// the encoder's [`crate::encoder::loop_restoration_write::write_lr`]
 /// driver computes the identical unit-grid extent the decode-walker does.
@@ -15993,6 +16025,7 @@ pub fn count_units_in_frame_pub(unit_size: u32, frame_size: u32) -> u32 {
     count_units_in_frame(unit_size, frame_size)
 }
 
+#[cfg(feature = "encoder")]
 /// Public wrapper over the §3 [`round2`] helper for the encoder's
 /// §5.11.57 write side.
 #[inline]
@@ -16001,6 +16034,7 @@ pub fn round2_pub(x: u32, n: u8) -> u32 {
     round2(x, n)
 }
 
+#[cfg(feature = "encoder")]
 /// Public accessor for `Num_4x4_Blocks_Wide[ bSize ]` (§3) — used by the
 /// encoder's §5.11.57 write driver. Returns `0` for an out-of-range
 /// `b_size` (caller validates against `BLOCK_SIZES` first).
@@ -16010,6 +16044,7 @@ pub fn num_4x4_blocks_wide_pub(b_size: usize) -> u32 {
     NUM_4X4_BLOCKS_WIDE.get(b_size).copied().unwrap_or(0) as u32
 }
 
+#[cfg(feature = "encoder")]
 /// Public accessor for `Num_4x4_Blocks_High[ bSize ]` (§3) — used by the
 /// encoder's §5.11.57 write driver.
 #[inline]
@@ -16055,6 +16090,7 @@ impl LrUnit {
     };
 }
 
+#[cfg(feature = "decoder")]
 /// A §5.11.57 `read_lr` unit decode result, tagged with its grid
 /// coordinates (`plane`, `unit_row`, `unit_col`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16186,6 +16222,7 @@ impl FrameInterOrderHints {
 const MAX_SB4: usize = 32;
 const BD_STRIDE: usize = MAX_SB4 + 2;
 
+#[cfg(feature = "decoder")]
 /// r481 — `grid[ ( r * mi_cols + c ) * K .. + K ] = val` over the
 /// `h × w` mi block at `( r0, c0 )`, clipped to the `mi_rows × mi_cols`
 /// grid (the §5.11.5 grid-fill of a block straddling the bottom / right
@@ -16220,6 +16257,7 @@ fn stamp_rect<T: Copy, const K: usize>(
     }
 }
 
+#[cfg(feature = "decoder")]
 /// r481 — the still-decoding §7.20 slots a frame-parallel walk reads
 /// (by slot index; `None` = final, read through the frame store).
 #[derive(Debug, Default)]
@@ -16250,23 +16288,30 @@ pub struct PartitionWalker {
     /// it ahead of the full walk so that a later frame's walk (which
     /// needs this frame's §7.20 CDFs, §7.19 motion field and segment
     /// ids) can start before this frame's samples exist.
+    #[cfg(feature = "decoder")]
     parse_only: bool,
     /// r481 — the §7.20 slots whose planes are still being decoded by
     /// an earlier frame (frame-parallel decode), by slot index: before
     /// motion-compensating a leaf the walker waits until each slot it
     /// reads has published the rows the leaf's motion vectors reach,
     /// and predicts from that published prefix.
+    #[cfg(feature = "decoder")]
     ref_rows: Option<std::sync::Arc<RefRowSources>>,
     /// r481 — the §8.3.2 coefficient-context level copy (see
     /// [`Self::coefficients_gate_open`]), reused across blocks.
+    #[cfg(feature = "decoder")]
     coeff_levels: Vec<u8>,
     /// r481 — reused transform-block buffers (coefficients, dequantized
     /// coefficients, residual).
+    #[cfg(feature = "decoder")]
     tx_quant_scratch: Vec<i32>,
+    #[cfg(feature = "decoder")]
     tx_dequant_scratch: Vec<i64>,
+    #[cfg(feature = "decoder")]
     tx_residual_scratch: Vec<i64>,
     /// Whether `residual()` readouts carry each transform block's
     /// residual (the API's default); the frame decoder turns it off.
+    #[cfg(feature = "decoder")]
     keep_residual_readouts: bool,
     /// §5.11.18 per-cell `AvailU` (`is_inside( MiRow - 1, MiCol )`,
     /// av1-spec line 3915) for the current tile geometry — rebuilt at
@@ -16278,13 +16323,6 @@ pub struct PartitionWalker {
     /// §5.11.18 per-cell `AvailL` (`is_inside( MiRow, MiCol - 1 )`,
     /// av1-spec line 3916) — sibling of [`Self::walk_avail_u`].
     walk_avail_l: Vec<u8>,
-    /// In-walk §5.11.33 `predict_inter` scratch — per-plane `u16`
-    /// mirrors of `CurrFrame[ plane ]` (the §7.11.3 drivers operate
-    /// on `u16` planes; the walker's buffers are post-`Clip1` `i32`,
-    /// so both directions of the mirror are lossless). Lazily sized
-    /// on first use; only the leaf's plane rect is synced per
-    /// prediction, so stale samples outside the rect are never read.
-    inter_pred_scratch: [Vec<u16>; 3],
     /// §7.11.3.8 `LocalWarpParams[ 0..6 ]` per cell — stamped at a
     /// `WARPED_CAUSAL` leaf's origin by the §5.11.5 inter arm (the
     /// §7.10.4 sample list + §7.11.3.8 least-squares fit run at the
@@ -16820,10 +16858,12 @@ struct LumaOverhang {
     corner: Vec<i32>,
 }
 
+#[cfg(feature = "decoder")]
 /// Maximum §5.11.35 luma TU overhang past the mi-padded grid.
 const LUMA_OH: u32 = 64;
 
 impl LumaOverhang {
+    #[cfg(feature = "decoder")]
     fn new(rows: u32, cols: u32) -> Option<Box<Self>> {
         let r = (rows as usize).checked_mul(LUMA_OH as usize)?;
         let b = (LUMA_OH as usize).checked_mul(cols as usize)?;
@@ -16842,6 +16882,7 @@ impl LumaOverhang {
         }))
     }
 
+    #[cfg(feature = "decoder")]
     /// Sample at `(y, x)` in luma-plane coordinates; `0` for a cell
     /// past the `LUMA_OH` headroom (unreachable for conformant TUs).
     fn get(&self, y: u32, x: u32) -> i32 {
@@ -16869,6 +16910,7 @@ impl LumaOverhang {
         self.corner[(oy as usize) * (LUMA_OH as usize) + (ox as usize)]
     }
 
+    #[cfg(feature = "decoder")]
     fn slot(&mut self, y: u32, x: u32) -> Option<&mut i32> {
         if y < self.rows && x < self.cols {
             return None;
@@ -16923,6 +16965,7 @@ struct LrUnitGrid {
     units: Vec<LrUnit>,
 }
 
+#[cfg(feature = "encoder")]
 /// r282 — per-leaf grid-stamp bundle for
 /// [`PartitionWalker::stamp_encoder_block_syntax`]. Field semantics
 /// mirror the §5.11.5 grid-fill variables of the same names; see the
@@ -17022,6 +17065,7 @@ pub(crate) struct EncoderBlockSyntaxStamp<'a> {
     pub tx_size: u8,
 }
 
+#[cfg(feature = "encoder")]
 /// r412 — rect capture of the encoder-mirror mode-info grids, produced
 /// by [`PartitionWalker::snapshot_encoder_stamp_rect`] and consumed by
 /// [`PartitionWalker::restore_encoder_stamp_rect`]. Row-major over the
@@ -17060,6 +17104,7 @@ pub(crate) struct EncoderStampSnapshot {
     interintra_wedge_indices: Vec<u8>,
 }
 
+#[cfg(feature = "encoder")]
 /// r460 — the [`PartitionWalker::snapshot_price_scope`] capture: one
 /// block's worth of encoder-write-path state, restorable in O(block).
 #[derive(Debug, Clone)]
@@ -17080,6 +17125,7 @@ pub(crate) struct PriceScopeSnapshot {
     read_deltas_pending: bool,
 }
 
+#[cfg(feature = "decoder")]
 /// Per-tile frame-constant parameters threaded into the §5.11.2
 /// `decode_tile()` superblock loop ([`PartitionWalker::decode_tile_syntax`])
 /// and forwarded unchanged to every §5.11.4
@@ -17379,16 +17425,22 @@ impl PartitionWalker {
             mi_cols,
             geometry,
             enable_intra_edge_filter: false,
+            #[cfg(feature = "decoder")]
             parse_only: false,
+            #[cfg(feature = "decoder")]
             ref_rows: None,
+            #[cfg(feature = "decoder")]
             coeff_levels: Vec::new(),
+            #[cfg(feature = "decoder")]
             tx_quant_scratch: Vec::new(),
+            #[cfg(feature = "decoder")]
             tx_dequant_scratch: Vec::new(),
+            #[cfg(feature = "decoder")]
             tx_residual_scratch: Vec::new(),
+            #[cfg(feature = "decoder")]
             keep_residual_readouts: true,
             walk_avail_u,
             walk_avail_l,
-            inter_pred_scratch: [Vec::new(), Vec::new(), Vec::new()],
             // r464 — materialised lazily by the first WARPED_CAUSAL
             // stamp (`ensure_local_warp_params`): 24 bytes per mi, 18
             // MB of zeros per walker at 12 MP that an intra frame
@@ -17471,6 +17523,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.2 `decode_tile()` loop-restoration reference reset — sets
     /// `RefLrWiener[ plane ][ pass ][ j ] = Wiener_Taps_Mid[ j ]` and
     /// `RefSgrXqd[ plane ][ pass ] = Sgrproj_Xqd_Mid[ pass ]` for every
@@ -17488,6 +17541,7 @@ impl PartitionWalker {
         self.lr_origin = (mi_row, mi_col);
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — stitch a tile-sized walker's `CurrFrame[ plane ]` planes
     /// into this frame-scope walker's planes at frame mi position
     /// `(dst_row4, dst_col4)` (the planes are allocated at the frame
@@ -17524,6 +17578,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r489 — copy the `CurrFrame[ plane ]` samples of the mi rect
     /// `[ row0, row1 ) × [ col0, col1 )` from a FRAME-SIZED walker
     /// (same mi extent as this one) at the same position: the stitch
@@ -17570,6 +17625,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — import the §5.11.58 restoration units a tile-sized
     /// walker decoded for the frame mi rect `[ mi_row0, mi_row1 ) ×
     /// [ mi_col0, mi_col1 )`: the unit ranges the §5.11.57 window
@@ -17646,6 +17702,7 @@ impl PartitionWalker {
         self.ref_sgr_xqd = [crate::loop_restoration::SGRPROJ_XQD_MID; 3];
     }
 
+    #[cfg(feature = "encoder")]
     /// `CompGroupIdxs[ r ][ c ]` accessor — returns the flat grid the
     /// §5.11.29 `read_compound_type` body stamps and the §8.3.2
     /// `comp_group_idx` ctx walk reads. Indexed `r * MiCols + c`.
@@ -17655,6 +17712,7 @@ impl PartitionWalker {
         &self.comp_group_idxs
     }
 
+    #[cfg(feature = "encoder")]
     /// `CompoundIdxs[ r ][ c ]` accessor — returns the flat grid the
     /// §5.11.29 `read_compound_type` body stamps and the §8.3.2
     /// `compound_idx` ctx walk reads. Indexed `r * MiCols + c`.
@@ -17664,6 +17722,7 @@ impl PartitionWalker {
         &self.compound_idxs
     }
 
+    #[cfg(feature = "encoder")]
     /// `InterpFilters[ r ][ c ][ dir ]` accessor — returns the flat
     /// grid the §5.11.x interpolation-filter reader stamps and the
     /// §8.3.2 `interp_filter` ctx walk reads. Two slots per cell, so
@@ -17675,12 +17734,14 @@ impl PartitionWalker {
         &self.interp_filters
     }
 
+    #[cfg(feature = "encoder")]
     /// `MiRows` accessor for tests / debugging.
     #[must_use]
     pub fn mi_rows(&self) -> u32 {
         self.mi_rows
     }
 
+    #[cfg(feature = "encoder")]
     /// `MiCols` accessor for tests / debugging.
     #[must_use]
     pub fn mi_cols(&self) -> u32 {
@@ -17693,6 +17754,7 @@ impl PartitionWalker {
         self.geometry
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.4 `MiSizes[]` grid after the walk. Indexed
     /// row-major: `mi_sizes()[ r * MiCols + c ]`. Cells that no leaf
     /// covered carry [`BLOCK_INVALID`].
@@ -17701,6 +17763,7 @@ impl PartitionWalker {
         &self.mi_sizes
     }
 
+    #[cfg(feature = "decoder")]
     /// Row-major `CurrFrame[ plane ]` view (av1-spec §7.12.3 step-3 /
     /// §7.11.x intra / §7.9 inter / §7.14 LF / §7.15 CDEF / §7.16
     /// upscaling / §7.17 LR). Returns `None` until the first
@@ -17721,6 +17784,7 @@ impl PartitionWalker {
             .and_then(|p| p.as_ref().map(|cp| cp.samples.as_slice()))
     }
 
+    #[cfg(feature = "decoder")]
     /// r453 — MOVE the per-plane `CurrFrame[ plane ]` buffer out of
     /// the walker once the tile walk is complete: the §7.14 / §7.15 /
     /// §7.16 / §7.17 in-loop passes operate on caller-owned buffers
@@ -17735,6 +17799,7 @@ impl PartitionWalker {
             .map(|cp| (cp.rows, cp.cols, cp.samples))
     }
 
+    #[cfg(feature = "decoder")]
     /// `(rows, cols)` of the per-plane `CurrFrame[ plane ]` buffer.
     /// Returns `None` if the buffer hasn't been allocated yet (no
     /// merge call has fired on that plane). `plane` is `0` (Y), `1`
@@ -17746,6 +17811,7 @@ impl PartitionWalker {
             .and_then(|p| p.as_ref().map(|cp| (cp.rows, cp.cols)))
     }
 
+    #[cfg(feature = "decoder")]
     /// Ensure the per-plane `CurrFrame[ plane ]` buffer is allocated
     /// at the §5.11.34-derived `(rows, cols)` extent. Idempotent: a
     /// second call with the same `(rows, cols)` is a no-op; a call
@@ -17777,6 +17843,7 @@ impl PartitionWalker {
         self.luma_overhang.as_mut()?.slot(y, x)
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — allocate every `CurrFrame` plane of the frame up front
     /// (the frame-parallel in-loop passes run on them mid-walk).
     pub(crate) fn ensure_curr_frame_planes(&mut self, num_planes: usize, sub_x: u8, sub_y: u8) {
@@ -17788,6 +17855,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     fn ensure_curr_frame_plane(&mut self, plane: usize, rows: u32, cols: u32) {
         if plane >= 3 {
             return;
@@ -17808,6 +17876,7 @@ impl PartitionWalker {
         });
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.2.1 general intra prediction (av1-spec p.241-243) — write
     /// the per-TU prediction `pred[i][j]` into
     /// `CurrFrame[plane][y + i][x + j]` for `(i, j) ∈ [0, h) × [0, w)`,
@@ -17980,6 +18049,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// r417 — buffer-parameterised §7.11.2 intra prediction for the
     /// encoder's search scratch: the §5.11.33 `IsInterIntra` arm runs
     /// `predict_intra` into `CurrFrame[ plane ]` BEFORE
@@ -18311,6 +18381,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.5 predict-chroma-from-luma process (av1-spec p.287) — the
     /// CfL high-frequency contribution layered onto an already-written
     /// `DC_PRED` chroma base. Invoked from [`Self::transform_block_emit`]
@@ -18448,6 +18519,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.12.3 step-3 frame-buffer merge (av1-spec p.295) — write
     /// `CurrFrame[plane][y + yy][x + xx] = Clip1(CurrFrame[..][..] +
     /// Residual[i][j])` for `(i, j) ∈ [0, h) × [0, w)` with the
@@ -18589,6 +18661,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.33 inter-intra end-to-end pixel reconstruction against the
     /// walker's own tracked `CurrFrame[plane]` buffers (av1-spec p.82-83
     /// `predict()` inter-intra arm + §7.11.3.14 blend on p.284).
@@ -18718,6 +18791,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 single-reference translational inter pixel
     /// reconstruction against the walker's own tracked `CurrFrame[plane]`
     /// buffer (av1-spec p.258 line 14402 final stitch: `isCompound == 0
@@ -18830,6 +18904,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 single forward-reference **warped-motion** pixel
     /// reconstruction against the walker's own tracked `CurrFrame[plane]`
     /// buffer (av1-spec p.257-258, `motion_mode == WARPED_CAUSAL`) — the
@@ -18935,6 +19010,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 single forward-reference **OBMC** (overlapped block
     /// motion compensation) pixel reconstruction against the walker's own
     /// tracked `CurrFrame[plane]` buffer (av1-spec p.258 line 14414,
@@ -19044,6 +19120,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 compound (≥2-ref) inter pixel reconstruction against the
     /// walker's own tracked `CurrFrame[plane]` buffer (av1-spec p.258 line
     /// 14402 final stitch: `isCompound == 1 ⇒ CurrFrame[plane][y+i][x+j] =
@@ -19186,6 +19263,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 compound (≥2-ref) inter pixel reconstruction across all
     /// of a block's planes (Y, Cb, Cr) with **one shared §7.11.3.12
     /// `Mask`** (av1-spec p.258 lines 14386-14393: the
@@ -19361,6 +19439,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3.1 single-reference translational inter pixel
     /// reconstruction across all of a block's planes (Y, Cb, Cr) in one
     /// call (av1-spec p.258 line 14402 final stitch: `isCompound == 0 &&
@@ -19500,6 +19579,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4 palette prediction reconstruction into the walker's own
     /// `CurrFrame[plane]` buffer (av1-spec p.286) — the per-block bridge
     /// that drives the §7.11.4 [`crate::predict_palette`] leaf across
@@ -19688,6 +19768,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.35 `predict_palette( plane, startX, startY, x, y, txSz )`
     /// for ONE transform block of the block currently being decoded —
     /// the in-walk §7.11.4 palette-prediction arm the per-TU
@@ -19779,6 +19860,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.33 `predict()` **frame-scope** inter pixel reconstruction
     /// against the walker's own tracked `CurrFrame[plane]` buffers, driven
     /// from the grids the §5.11 syntax walk
@@ -19873,6 +19955,7 @@ impl PartitionWalker {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.33 frame-level inter reconstruction with the §7.11.3.15
     /// order-hint context threaded through, so the [`COMPOUND_DISTANCE`]
     /// (`enable_jnt_comp`) compound arm derives its `(FwdWeight,
@@ -20075,6 +20158,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// In-walk §5.11.33 `predict_inter` — motion-compensate ONE inter
     /// leaf into `CurrFrame[ plane ]` at its spec decode position (the
     /// §5.11.5 `compute_prediction()` call site, between `mode_info()`
@@ -20286,6 +20370,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.3 intra-block-copy prediction for one `use_intrabc == 1`
     /// leaf — writes the §7.11.3.4 translational prediction for every
     /// visited plane into `CurrFrame[ plane ]`, reading from the SAME
@@ -20484,6 +20569,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.4 `Skips[]` grid after the walk. Indexed
     /// row-major: `skips()[ r * MiCols + c ]`. Cells that no leaf
     /// covered carry `0` (the §5.11.11 [`Self::decode_skip`] writer
@@ -20496,6 +20582,7 @@ impl PartitionWalker {
         &self.skips
     }
 
+    #[cfg(feature = "encoder")]
     /// Helper to read `Skips[ r ][ c ]`. Returns `0` for out-of-grid
     /// coordinates (the §8.3.2 skip-ctx walk already gates on
     /// `AvailU` / `AvailL`, so an unavailable neighbour's
@@ -20521,6 +20608,7 @@ impl PartitionWalker {
         self.skips[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.4 `SkipModes[]` grid after the walk. Indexed
     /// row-major: `skip_modes()[ r * MiCols + c ]`. Cells that no leaf
     /// covered carry `0` (the §5.11.10 [`Self::decode_skip_mode`]
@@ -20544,6 +20632,7 @@ impl PartitionWalker {
         self.current_q_index
     }
 
+    #[cfg(feature = "decoder")]
     /// Seed `CurrentQIndex` to the §5.9.12 `base_q_idx` (or restore
     /// it at a tile boundary). Callers should call this once before
     /// the first §5.11.12 [`Self::decode_delta_qindex`] in a tile,
@@ -20606,6 +20695,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// Read `DeltaLFs[ r ][ c ][ idx ]` (§7.14.4). Returns `0` for
     /// out-of-grid coordinates or an out-of-range `idx` (the §5.9.18 zero
     /// default — an unstamped / off-edge cell contributes no §7.14.4 delta).
@@ -20645,6 +20735,7 @@ impl PartitionWalker {
         self.current_delta_lf = [0; FRAME_LF_COUNT];
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.40 `cdef_idx[]` grid after the walk. Indexed
     /// row-major: `cdef_idx()[ r * MiCols + c ]`. Cells that no
     /// §5.11.56 [`Self::decode_cdef`] call has touched carry `-1` per
@@ -20768,6 +20859,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Flat slot for the §6.10.3 `BlockDecoded[ plane ][ y ][ x ]`
     /// superblock-local cell. The SB-local indices `(y, x)` range over
     /// `-1..=(sbSize4 >> sub)`; the `+1` shift folds the `-1` border
@@ -20792,6 +20884,7 @@ impl PartitionWalker {
         Some(plane * BD_STRIDE * BD_STRIDE + yi * BD_STRIDE + xi)
     }
 
+    #[cfg(feature = "decoder")]
     /// `clear_block_decoded_flags( r, c, sbSize4 )` per §5.11.3
     /// (av1-spec p.60) — the per-superblock `BlockDecoded[]` reset the
     /// §5.11.2 tile walk runs immediately before
@@ -20895,6 +20988,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `BlockDecoded[ plane ][ y ][ x ]` query — returns the §6.10.3
     /// boolean for a superblock-local `(y, x)` cell (`y, x ∈
     /// -1..=MAX_SB4`). Out-of-range indices return `false` (the
@@ -20906,6 +21000,7 @@ impl PartitionWalker {
         Self::block_decoded_slot(plane, y, x).is_some_and(|slot| self.block_decoded[slot] != 0)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_cdef()` per §5.11.56 (av1-spec p.104) — the per-leaf
     /// CDEF-index read. CDEF (Constrained Directional Enhancement
     /// Filter) operates on 64×64 anchor cells; multiple decode-block
@@ -21070,6 +21165,7 @@ impl PartitionWalker {
         Ok(value)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_lr_unit(plane, unitRow, unitCol)` per §5.11.58 (av1-spec
     /// p.106) — decode one loop-restoration unit's filter selection plus
     /// (when the unit is `RESTORE_WIENER` / `RESTORE_SGRPROJ`) its filter
@@ -21256,6 +21352,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_lr(r, c, bSize)` per §5.11.57 (av1-spec p.105) — the
     /// per-superblock loop-restoration unit driver. For each plane that
     /// uses restoration, computes the unit-grid window the superblock
@@ -21394,6 +21491,7 @@ impl PartitionWalker {
             .map(|g| (g.unit_rows, g.unit_cols))
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.17 loop-restoration grid lookup — the persisted §5.11.58
     /// `LrType` / `LrWiener` / `LrSgrSet` / `LrSgrXqd` payload at
     /// `(plane, unitRow, unitCol)`. Returns [`LrUnit::NONE`] (the §7.17
@@ -21418,6 +21516,7 @@ impl PartitionWalker {
         grid.units.get(idx).copied().unwrap_or(LrUnit::NONE)
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.15 CDEF reconstruction over the persisted §5.11.56 `cdef_idx`
     /// grid — av1-spec p.319-324.
     ///
@@ -21474,6 +21573,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — [`Self::cdef_frame_from_idx`] in place over the
     /// deblocked planes ([`crate::cdef::cdef_frame_in_place`]).
     pub(crate) fn cdef_frame_in_place_from_idx<S: crate::loop_filter::Sample>(
@@ -21495,6 +21595,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — [`Self::cdef_frame_in_place_from_idx`] `threads`-wide:
     /// the 64-luma-row bands are filtered in waves of `threads`; a
     /// wave first copies every band's source window (the band ± 2
@@ -21640,6 +21741,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The §7.15 frame context over this walker's `cdef_idx[]` /
     /// `Skips[]` grids, handed to `f`.
     pub(crate) fn with_cdef_ctx(
@@ -21677,6 +21779,7 @@ impl PartitionWalker {
         f(&ctx);
     }
 
+    #[cfg(feature = "decoder")]
     /// r429 — [`Self::cdef_frame_from_idx`] with the §5.11.56
     /// `cdef_idx[]` anchors supplied by the caller instead of the
     /// walker's own grid: `unit_idx` holds one strength id per 64×64
@@ -21699,7 +21802,9 @@ impl PartitionWalker {
         src_planes: &[crate::loop_filter::PlaneBuffer<'_, S>],
         dst_planes: &mut [crate::loop_filter::PlaneBuffer<'_, S>],
     ) {
-        use crate::cdef::{CdefFrameContext, cdef_frame};
+        use crate::cdef::CdefFrameContext;
+        #[cfg(feature = "decoder")]
+        use crate::cdef::cdef_frame;
         let sb_cols = self.mi_cols.div_ceil(16);
         let ctx = CdefFrameContext {
             mi_rows: self.mi_rows,
@@ -21721,6 +21826,7 @@ impl PartitionWalker {
         cdef_frame(&ctx, src_planes, dst_planes);
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.14 in-loop deblocking filter over the persisted §5.11 decode
     /// grids — av1-spec p.307-313.
     ///
@@ -21799,6 +21905,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r464 — [`Self::loop_filter_frame_from_grid`] over the edge rows
     /// `mi_row_start..mi_row_end` only (see
     /// [`crate::loop_filter::loop_filter_rows`]).
@@ -21846,6 +21953,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// The closure-driven reference of [`Self::loop_filter_rows_from_grid`].
     #[doc(hidden)]
     #[allow(clippy::too_many_arguments)]
@@ -21878,6 +21986,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — hand the walker the still-decoding §7.20 slots of its
     /// frame (see the `ref_rows` field); `None` when every slot is
     /// final.
@@ -21885,6 +21994,7 @@ impl PartitionWalker {
         self.ref_rows = sources;
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — the luma rows of each §7.20 slot the inter leaf at
     /// `( mi_row, mi_col )` may read, as an exclusive bound (`0` = not
     /// read, `u32::MAX` = the whole frame). Every §7.11.3 prediction
@@ -21951,6 +22061,7 @@ impl PartitionWalker {
         needs
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — run `f` over this walker's `CurrFrame` planes (the
     /// mi-grid-padded `rows × cols` sample buffers, one per allocated
     /// plane) with the walker's grids readable.
@@ -21985,6 +22096,7 @@ impl PartitionWalker {
         out
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — switch the walk to syntax only (see the `parse_only`
     /// field): symbols, grids and contexts as in the full walk, no
     /// samples.
@@ -21992,12 +22104,14 @@ impl PartitionWalker {
         self.parse_only = on;
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — stop `residual()` readouts from carrying each transform
     /// block's residual (the frame decoder reads none of them).
     pub(crate) fn set_keep_residual_readouts(&mut self, on: bool) {
         self.keep_residual_readouts = on;
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — the §7.14 per-cell edge inputs of this walker's frame
     /// (see [`crate::loop_filter::LfEdgeTable`]), read straight from
     /// the mode-info grids: the values the [`Self::with_lf_ctx`]
@@ -22032,6 +22146,7 @@ impl PartitionWalker {
         t
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — the block-independent §7.14.4 / §7.14.5 inputs.
     pub(crate) fn lf_level_params(
         lf_params: &crate::uncompressed_header_tail::LoopFilterParams,
@@ -22059,6 +22174,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — fill the mi rows `[ r0, r1 )` of `t` from this walker's
     /// grids (the plane `LoopfilterTxSizes` rows whose luma row lies
     /// there).
@@ -22104,6 +22220,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — [`Self::loop_filter_frame_from_grid`] `threads`-wide by
     /// 64-luma-row bands ([`crate::loop_filter::loop_filter_rows_window`]
     /// states the independence the split relies on): per plane, pass
@@ -22219,6 +22336,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// r479 — one plane, one pass of §7.14 over the edge rows
     /// `mi_row_start .. mi_row_end`, the samples addressed through a
     /// row window of the plane (`window_row0` = the plane row at
@@ -22270,6 +22388,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "encoder")]
     /// The §7.14 frame context over this walker's grids, handed to `f`.
     #[allow(clippy::too_many_arguments)]
     fn with_lf_ctx(
@@ -22415,6 +22534,7 @@ impl PartitionWalker {
         get_tx_size(plane as u8, luma_tx, mi_size, subsampling_x, subsampling_y).unwrap_or(TX_4X4)
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.17 loop-restoration reconstruction over the persisted §5.11.58
     /// unit grid — av1-spec p.327-335.
     ///
@@ -22479,6 +22599,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — [`Self::loop_restore_frame_from_grid`] in place over the
     /// CDEF output with the captured pre-CDEF stripe-boundary rows
     /// ([`crate::loop_restoration::loop_restoration_frame_in_place`]).
@@ -22511,6 +22632,7 @@ impl PartitionWalker {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r475 — [`Self::loop_restore_frame_in_place_from_grid`]
     /// `threads`-wide: §7.17.6 reads CDEF samples only inside the
     /// unit's own stripe and pre-CDEF samples only at the stripe's
@@ -22596,6 +22718,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The §7.17 frame context over this walker's §5.11.58 unit grid,
     /// handed to `f`.
     #[allow(clippy::too_many_arguments)]
@@ -22653,6 +22776,7 @@ impl PartitionWalker {
         f(&ctx);
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper to read `SkipModes[ r ][ c ]`. Returns `0` for
     /// out-of-grid coordinates (the §8.3.2 skip-mode ctx walk already
     /// gates on `AvailU` / `AvailL`, so an unavailable neighbour's
@@ -22669,6 +22793,7 @@ impl PartitionWalker {
         self.skip_modes[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.4 `IsInters[]` grid after the walk. Indexed
     /// row-major: `is_inters()[ r * MiCols + c ]`. Cells that no leaf
     /// covered carry `0` (the §5.11.20 [`Self::decode_is_inter`]
@@ -22696,6 +22821,7 @@ impl PartitionWalker {
         self.is_inters[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §6.10.4 `YModes[]` grid after the walk. Indexed
     /// row-major: `y_modes()[ r * MiCols + c ]`. Cells that no leaf
     /// covered carry `0` (= `DC_PRED`, the §3 intra-mode enumeration
@@ -22750,6 +22876,7 @@ impl PartitionWalker {
         self.y_modes[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper to read `UVModes[ r ][ c ]` for the §7.11.2.8 chroma
     /// `is_smooth` neighbour-lookup. Returns `0` (= `DC_PRED`) for
     /// out-of-grid coordinates and for cells no §5.11.22 chroma read
@@ -22767,6 +22894,7 @@ impl PartitionWalker {
         self.uv_modes[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "decoder")]
     /// `get_filter_type( plane )` per §7.11.2.8 (av1-spec p.252) — the
     /// `filterType` input to the §7.11.2.9 intra edge filter strength
     /// selection and the §7.11.2.10 intra edge upsample selection.
@@ -22858,6 +22986,7 @@ impl PartitionWalker {
         &self.tx_sizes
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §5.11.16 / §5.11.17 `InterTxSizes[]` grid after the
     /// walk. Indexed row-major: `inter_tx_sizes()[ r * MiCols + c ]`.
     /// Cells that no §5.11.16 / §5.11.17 call has stamped yet carry
@@ -22871,6 +23000,7 @@ impl PartitionWalker {
         &self.inter_tx_sizes
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §5.11.39 / §5.11.40 / §5.11.47 `TxTypes[][]` luma
     /// transform-type cache after the walk. Indexed row-major in
     /// `mi_rows * mi_cols` 4×4-luma-sample units:
@@ -22920,6 +23050,7 @@ impl PartitionWalker {
         self.ref_frames[((r * self.mi_cols + c) as usize) * 2 + slot]
     }
 
+    #[cfg(feature = "encoder")]
     /// View of the §5.11.46 / §5.11.49 `PaletteSizes[ plane ][ row ][ col ]`
     /// grid after the walk. Indexed row-major with the plane outermost:
     /// `palette_sizes()[ plane * MiRows * MiCols + r * MiCols + c ]`
@@ -23013,6 +23144,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `#[cfg(test)]` helper — stamp a §5.11.46 palette into a
     /// single (`plane`, `mi_row`, `mi_col`) cell so cross-module
     /// tests can prime the §5.11.49 cache state without rerunning
@@ -23045,6 +23177,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "encoder")]
     /// r282 — encoder-mirror grid stamp. The §5.11.4 write-side driver
     /// ([`crate::encoder::partition_tree::write_partition_tree_syntax`])
     /// keeps a `PartitionWalker` as its neighbour-state mirror: every
@@ -23217,6 +23350,7 @@ impl PartitionWalker {
         self.stamp_delta_lfs(s.mi_row, s.mi_col, s.sub_size);
     }
 
+    #[cfg(feature = "encoder")]
     /// r412 — rect snapshot of every mode-info grid
     /// [`Self::stamp_encoder_block_syntax`] writes, over the (clipped)
     /// `n4 × n4` mi footprint anchored at `(mi_row, mi_col)`.
@@ -23248,6 +23382,7 @@ impl PartitionWalker {
         self.snapshot_encoder_stamp_rect_wh(mi_row, mi_col, n4, n4)
     }
 
+    #[cfg(feature = "encoder")]
     /// r460 — [`Self::snapshot_encoder_stamp_rect`] over a `w4 × h4`
     /// (columns × rows, mi units) rectangle.
     pub(crate) fn snapshot_encoder_stamp_rect_wh(
@@ -23260,6 +23395,7 @@ impl PartitionWalker {
         self.snapshot_encoder_stamp_rect_wh_reusing(mi_row, mi_col, w4, h4, None)
     }
 
+    #[cfg(feature = "encoder")]
     /// [`Self::snapshot_encoder_stamp_rect_wh`] into the buffers of a
     /// snapshot that is no longer needed (`recycled`), so a capture in
     /// a pricing loop allocates nothing once the buffers have grown.
@@ -23411,6 +23547,7 @@ impl PartitionWalker {
         snap
     }
 
+    #[cfg(feature = "encoder")]
     /// r412 — restore a rect captured by
     /// [`Self::snapshot_encoder_stamp_rect`]. Exact inverse: every
     /// captured grid value is written back to its cell; nothing
@@ -23497,6 +23634,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// r460 — capture every walker cell the ENCODER write path
     /// (`write_block_syntax` / `write_single_transform_block` and the
     /// partition-symbol stamps) can touch while coding one block at
@@ -23635,6 +23773,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// r460 — roll the walker back to (or forward onto) a
     /// [`Self::snapshot_price_scope`] capture. Value-restoring, so a
     /// capture taken AFTER a trial commit re-applies that commit.
@@ -24286,6 +24425,7 @@ impl PartitionWalker {
         core::mem::take(&mut self.blocks)
     }
 
+    #[cfg(feature = "decoder")]
     /// `decode_block( r, c, subSize )` per §5.11.5 — for the §5.11.4
     /// walker, this is the leaf emission point. The walker:
     ///
@@ -24320,6 +24460,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 `partition` context derivation: the `above` / `left`
     /// booleans for [`partition_ctx`] are
     /// `AvailU && (Mi_Width_Log2[ MiSizes[r-1][c] ] < bsl)` /
@@ -24344,6 +24485,7 @@ impl PartitionWalker {
         partition_ctx(above, left)
     }
 
+    #[cfg(feature = "decoder")]
     /// `decode_partition( r, c, bSize )` — §5.11.4 (av1-spec p.61-62)
     /// recursive partition-tree walker.
     ///
@@ -24516,6 +24658,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_skip()` per §5.11.11 (av1-spec p.65) — reads the per-block
     /// `skip` syntax element at the leaf `(mi_row, mi_col)` of a block
     /// whose §5.11.5 `MiSize` is `sub_size`.
@@ -24637,6 +24780,7 @@ impl PartitionWalker {
         Ok(skip)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_skip_mode()` per §5.11.10 (av1-spec p.67) — reads the
     /// per-block `skip_mode` syntax element at the leaf
     /// `(mi_row, mi_col)` of a block whose §5.11.5 `MiSize` is
@@ -24785,6 +24929,7 @@ impl PartitionWalker {
         Ok(skip_mode)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_is_inter()` per §5.11.20 (av1-spec p.71-72) — reads the
     /// per-block `is_inter` syntax element at the leaf
     /// `(mi_row, mi_col)` of a block whose §5.11.5 `MiSize` is
@@ -24963,6 +25108,7 @@ impl PartitionWalker {
         Ok(is_inter)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_segment_id()` per §5.11.9 (av1-spec p.66) — reads the
     /// per-block `segment_id` syntax element at the leaf
     /// `(mi_row, mi_col)` of a block whose §5.11.5 `MiSize` is
@@ -25180,6 +25326,7 @@ impl PartitionWalker {
         Ok(segment_id)
     }
 
+    #[cfg(feature = "decoder")]
     /// `intra_segment_id()` per §5.11.8 (av1-spec p.66) — the
     /// intra-frame variant of the per-block segment-id read, called
     /// from §5.11.7 `intra_frame_mode_info` (both the `SegIdPreSkip`
@@ -25332,6 +25479,7 @@ impl PartitionWalker {
         Ok((segment_id, lossless))
     }
 
+    #[cfg(feature = "decoder")]
     /// `inter_segment_id( preSkip )` per §5.11.19 (av1-spec p.71) — the
     /// inter-frame per-block segment-id read, called twice from
     /// §5.11.18 `inter_frame_mode_info`: once with `preSkip = 1` before
@@ -25612,6 +25760,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper for [`Self::decode_inter_segment_id`]: stamp the
     /// `bh4 * bw4` footprint of `segment_ids[]` with the given
     /// `segment_id` value (used on the no-read arms — `segmentation_enabled
@@ -25652,6 +25801,7 @@ impl PartitionWalker {
         left + above
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_delta_qindex()` per §5.11.12 (av1-spec p.67) — reads the
     /// per-superblock quantiser-index delta and applies it to the
     /// running `CurrentQIndex` scalar. Updates
@@ -25801,6 +25951,7 @@ impl PartitionWalker {
         Ok(self.current_q_index)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_delta_lf()` per §5.11.13 (av1-spec p.68) — reads the
     /// per-superblock loop-filter delta values and applies them to
     /// the running `DeltaLF[ i ]` row. Updates
@@ -25987,6 +26138,7 @@ impl PartitionWalker {
         Ok(self.current_delta_lf)
     }
 
+    #[cfg(feature = "decoder")]
     /// `intra_frame_mode_info()` per §5.11.7 (av1-spec p.64–65), prefix
     /// only — composes the per-block syntax elements
     ///
@@ -26310,6 +26462,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `use_intrabc` syntax element per §5.11.7 (av1-spec p.65) — the
     /// per-block intra-block-copy enable bit read on the §5.11.7
     /// `intra_frame_mode_info()` body immediately after the `RefFrame[
@@ -26392,6 +26545,7 @@ impl PartitionWalker {
         Ok(use_intrabc)
     }
 
+    #[cfg(feature = "decoder")]
     /// `intra_frame_y_mode` per §5.11.7 (av1-spec p.65 — the
     /// `intra_frame_mode_info()` `else` arm when `use_intrabc == 0`)
     /// — reads the per-block `intra_frame_y_mode` syntax element at
@@ -26558,6 +26712,7 @@ impl PartitionWalker {
         Ok(y_mode)
     }
 
+    #[cfg(feature = "decoder")]
     /// `inter_frame_mode_info()` per §5.11.18 (av1-spec p.71) — the
     /// per-block syntax composite for an inter-frame leaf. Composes
     /// every leaf already wired through the walker:
@@ -27129,6 +27284,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `intra_block_mode_info()` per §5.11.22 (av1-spec p.73) — the
     /// per-block intra-mode syntax composite. Reached as the `else`
     /// arm of the §5.11.18 `if ( is_inter )` dispatch (for an
@@ -27412,6 +27568,7 @@ impl PartitionWalker {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// `intra_frame_mode_info( )` `else` (non-intrabc) arm per §5.11.7
     /// (av1-spec p.65) — r280. Reached when the §5.11.7
     /// [`Self::decode_use_intrabc`] read (or its `allow_intrabc ==
@@ -27524,6 +27681,7 @@ impl PartitionWalker {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// Shared §5.11.22 / §5.11.7-`else`-arm tail reader — everything
     /// after the per-arm Y-mode S() (`y_mode` with the
     /// `Size_Group[ MiSize ]` ctx on §5.11.22, `intra_frame_y_mode`
@@ -27947,6 +28105,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `inter_block_mode_info()` per §5.11.23 (av1-spec p.74) — the
     /// per-block inter-mode syntax composite. Reached as the
     /// `if ( is_inter )` arm of the §5.11.18 dispatcher (for an
@@ -29177,6 +29336,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_motion_mode( isCompound )` per §5.11.27 (av1-spec p.79).
     /// Returns the §6.10.26 `motion_mode` ordinal (`SIMPLE = 0` /
     /// `OBMC = 1` / `WARPED_CAUSAL = 2`).
@@ -29282,6 +29442,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_interintra_mode( isCompound )` per §5.11.28 (av1-spec
     /// p.79-80). Reads the inter-intra blending triple
     /// (`interintra` + `interintra_mode` + `wedge_interintra` +
@@ -29425,6 +29586,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_compound_type( isCompound )` per §5.11.29 (av1-spec
     /// p.80-81). Reads the inter-inter compound-blending controls and
     /// returns the outcome as a [`CompoundTypeReadout`] aggregate.
@@ -29711,6 +29873,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_interpolation_filter` per §5.11.x — the per-block
     /// interpolation-filter selection that sits at the bottom of the
     /// §5.11.23 inter cascade (av1-spec p.74, the
@@ -29946,6 +30109,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `assign_mv( isCompound )` per §5.11.31 (av1-spec p.78). Iterates
     /// over the active reference lists (`i = 0..1+isCompound`) and
     /// resolves each per-list `Mv[ i ]` to one of:
@@ -30058,6 +30222,7 @@ impl PartitionWalker {
         Ok(mv)
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_mv( ref )` per §5.11.31 (av1-spec p.78). Composes:
     ///
     /// * `mv_joint` S() against `TileMvJointCdf[ MvCtx ]` — the 4-way
@@ -30132,6 +30297,7 @@ impl PartitionWalker {
         ])
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_mv_component( comp )` per §5.11.32 (av1-spec p.81-82).
     /// Reads one MV component (row when `comp == 0`, column when
     /// `comp == 1`) as a signed magnitude in 1/8-luma-sample units.
@@ -30286,6 +30452,7 @@ impl PartitionWalker {
         Ok(if mv_sign != 0 { -mag } else { mag })
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_ref_frames()` per §5.11.25 (av1-spec p.76) — the
     /// per-block reference-frame syntax tree consumed by
     /// [`Self::decode_inter_block_mode_info`]. Returns `RefFrame[ 0..2 ]`
@@ -30634,6 +30801,7 @@ impl PartitionWalker {
         self.tx_sizes[(r * self.mi_cols + c) as usize]
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_block_tx_size()` per §5.11.16 (av1-spec p.70) — the
     /// per-block transform-size syntax-tree read.
     ///
@@ -31039,6 +31207,7 @@ impl PartitionWalker {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `read_var_tx_size( row, col, txSz, depth )` per §5.11.17
     /// (av1-spec p.70) — reads the variable-transform-size sub-tree
     /// for an inter block whose §5.11.16 outer dispatch entered the
@@ -31377,6 +31546,7 @@ impl PartitionWalker {
         TX_HEIGHT[nb_tx as usize] as u32
     }
 
+    #[cfg(feature = "decoder")]
     /// `coeffs( plane, startX, startY, txSz )` per §5.11.39 (av1-spec
     /// p.89-91) — the per-TU coefficient reader the §5.11.34 `residual()`
     /// driver invokes via §5.11.35 `transform_block`'s
@@ -31616,6 +31786,7 @@ impl PartitionWalker {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 line 13: the standalone `all_zero` S() read against
     /// `TileTxbSkipCdf[ txSzCtx ][ ctx ]` — for callers that must
     /// interleave the §5.11.47 `transform_type()` read between
@@ -31649,6 +31820,7 @@ impl PartitionWalker {
         Ok(all_zero != 0)
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 `coeffs()` — the gate-open body (everything **after**
     /// the `all_zero` S() read, av1-spec p.89-93): the `eob_pt_*` /
     /// `eob_extra` / `eob_extra_bit` EOB read, the reverse-scan
@@ -32044,6 +32216,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.5 `palette_tokens( )` (§5.11.49) — the per-plane
     /// `color_index_map_{y,uv}` literal + anti-diagonal colour-index
     /// walk, shared by the §5.11.7 intra-frame arm and the §5.11.22
@@ -32150,6 +32323,7 @@ impl PartitionWalker {
         Ok((color_map_y, color_map_uv))
     }
 
+    #[cfg(feature = "decoder")]
     /// `decode_block( r, c, subSize )` per §5.11.5 (av1-spec p.63-64)
     /// — the per-block syntax-walker entry. This is the
     /// long-skeleton-with-stubs sibling of the leaf-only
@@ -32646,7 +32820,7 @@ impl PartitionWalker {
             // `MvCtx = MV_INTRABC_CONTEXT` with `force_integer_mv =
             // 1` (§5.9.2 forces it on every intra frame) and no high
             // precision.
-            let pred_mv = crate::encoder::block_mode_info::assign_mv_pred_mv_intrabc(
+            let pred_mv = assign_mv_pred_mv_intrabc(
                 &stack,
                 use_128x128_superblock,
                 mi_row_b,
@@ -33050,6 +33224,7 @@ impl PartitionWalker {
         Ok(db)
     }
 
+    #[cfg(feature = "decoder")]
     /// r190 — internal helper: §5.11.6 inter-arm completion of the
     /// [`Self::decode_block_syntax`] dispatch. Invoked when the caller
     /// passes `frame_is_intra == false` AND an
@@ -33602,6 +33777,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// r387 — §5.11.18 `else intra_block_mode_info()` completion: the
     /// §5.11.5 tail for an **intra block inside an inter frame**. The
     /// §5.11.18 prologue (skip-mode / skip / segment-id / cdef /
@@ -33838,6 +34014,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `compute_prediction()` per §5.11.33 (av1-spec p.82-83) — the
     /// per-block prediction-task enumeration the §5.11.5
     /// [`Self::decode_block_syntax`] driver invokes between the
@@ -34243,6 +34420,7 @@ impl PartitionWalker {
         })
     }
 
+    #[cfg(feature = "decoder")]
     /// `residual()` per §5.11.34 (av1-spec p.84-85) — the per-block
     /// outer dispatch the §5.11.5 [`Self::decode_block_syntax`] walker
     /// invokes after [`Self::compute_prediction`] to drive the per-TU
@@ -34635,6 +34813,7 @@ impl PartitionWalker {
         Ok(readout)
     }
 
+    #[cfg(feature = "decoder")]
     /// `transform_tree( startX, startY, w, h )` per §5.11.36 (av1-spec
     /// p.86) — the inter-luma recursive split the §5.11.34 outer
     /// dispatch invokes for the `is_inter && !Lossless && !plane` arm.
@@ -34889,6 +35068,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// `transform_block( plane, baseX, baseY, txSz, x, y )` per §5.11.35
     /// (av1-spec p.85) — the per-TU emit + bitstream-coefficient-read
     /// the §5.11.34 outer dispatch and the §5.11.36 `transform_tree`
@@ -35434,6 +35614,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// `decode_partition_syntax( r, c, bSize )` — §5.11.4 partition
     /// tree walker that calls [`Self::decode_block_syntax`] at every
     /// leaf (instead of the leaf-only [`Self::decode_block`] used by
@@ -35807,6 +35988,7 @@ impl PartitionWalker {
         Ok(())
     }
 
+    #[cfg(feature = "decoder")]
     /// `decode_tile()` per §5.11.2 (av1-spec p.59-60) — the superblock
     /// loop that drives [`Self::decode_partition_syntax`] across an
     /// entire tile, assembling the per-plane `CurrFrame[plane]`
@@ -35873,6 +36055,7 @@ impl PartitionWalker {
         self.decode_tile_syntax_with_lr(decoder, cdfs, params, None, inter_ctx, quant, read_deltas)
     }
 
+    #[cfg(feature = "decoder")]
     /// [`Self::decode_tile_syntax`] with the §5.11.2 `read_lr( r, c,
     /// sbSize )` per-superblock loop-restoration read interleaved.
     ///
@@ -35911,6 +36094,7 @@ impl PartitionWalker {
         )
     }
 
+    #[cfg(feature = "decoder")]
     /// r481 — [`Self::decode_tile_syntax_with_lr`] calling `on_row(
     /// self, r_end )` after each superblock row of the tile (`r_end` =
     /// the mi row below it): the frame-parallel decoder runs its
@@ -37906,6 +38090,7 @@ fn has_newmv(mode: u8) -> bool {
     )
 }
 
+#[cfg(feature = "decoder")]
 /// `has_nearmv()` per §5.11.23 (av1-spec p.75 — the helper definition
 /// immediately following the `inter_block_mode_info` body). Returns
 /// whether `mode` is one of the four NEARMV-bearing inter Y modes —
@@ -38073,6 +38258,7 @@ pub struct FindMvStackResult {
     pub num_new: u32,
 }
 
+#[cfg(feature = "decoder")]
 /// `palette_colors_y[]` reader per §5.11.46 (av1-spec p.97) — the Y
 /// plane palette-entries syntax sub-block. Reached from the §5.11.46
 /// luma arm when `YMode == DC_PRED && has_palette_y == 1`. The reader
@@ -38182,6 +38368,7 @@ pub(crate) fn read_palette_entries_y(
     Ok(palette_colors_y)
 }
 
+#[cfg(feature = "decoder")]
 /// `palette_colors_u[]` + `palette_colors_v[]` reader per §5.11.46
 /// (av1-spec p.97-98) — the UV-plane palette-entries syntax sub-block.
 /// Reached from the §5.11.46 chroma arm when `HasChroma && UVMode ==
@@ -38325,6 +38512,7 @@ pub(crate) fn read_palette_entries_uv(
     Ok((palette_colors_u, palette_colors_v))
 }
 
+#[cfg(feature = "decoder")]
 /// `Clip1( x )` per §4.7 — clamp `x` to `[0, (1 << BitDepth) - 1]`.
 #[inline]
 pub(crate) fn clip1_to_bit_depth(x: u32, bit_depth: u32) -> u32 {
@@ -38347,6 +38535,7 @@ pub(crate) fn ceil_log2_av1(x: u32) -> u32 {
     x.next_power_of_two().trailing_zeros()
 }
 
+#[cfg(feature = "decoder")]
 /// Result of [`PartitionWalker::decode_intra_frame_mode_info_prefix`]
 /// — the per-block state §5.11.7 produces through the
 /// `read_delta_lf( )` line. Carries the outputs of the composed leaf
@@ -38400,6 +38589,7 @@ pub struct IntraFrameModeInfoPrefix {
     pub ref_frame: [i8; 2],
 }
 
+#[cfg(feature = "decoder")]
 /// `DecodedBlock` — the per-block derived state the §5.11.5
 /// [`PartitionWalker::decode_block_syntax`] walker produces on the
 /// implemented prologue + §5.11.6 `mode_info()` (intra arm) path.
@@ -38617,6 +38807,7 @@ pub struct DecodedPaletteMap {
     pub onscreen_h: usize,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.18 per-block aggregate surfaced by
 /// [`PartitionWalker::decode_inter_frame_mode_info`]. Carries every
 /// value the §5.11.18 spec body derives or reads before the
@@ -38685,6 +38876,7 @@ pub struct DecodedInterFrameModeInfo {
     pub inter_block: Option<DecodedInterBlockModeInfo>,
 }
 
+#[cfg(feature = "decoder")]
 /// `InterFrameContext` — r190 bundle of the per-frame / per-segment
 /// scalars that [`PartitionWalker::decode_block_syntax`] passes through
 /// to [`PartitionWalker::decode_inter_frame_mode_info`] when wiring the
@@ -38799,6 +38991,7 @@ pub struct InterFrameContext<'a> {
     pub pixels: Option<&'a InterWalkPixels<'a>>,
 }
 
+#[cfg(feature = "decoder")]
 /// §7.11.3 reference-pixel state for the in-walk §5.11.33
 /// `compute_prediction()` — the decoded-picture-buffer view the
 /// §5.11.5 walker motion-compensates against. Carried on
@@ -38819,7 +39012,9 @@ pub struct InterWalkPixels<'a> {
     pub order_hints: FrameInterOrderHints,
 }
 
+#[cfg(feature = "decoder")]
 impl<'a> InterFrameContext<'a> {
+    #[cfg(feature = "decoder")]
     /// Identity-default `InterFrameContext` — every flag off, segment
     /// id `0`, `gm_params[ref][2] = gm_params[ref][5] = 1 << WARPEDMODEL_PREC_BITS`
     /// (the §5.9.24 identity-warp defaults), zero MV / no skip-mode
@@ -38873,6 +39068,7 @@ impl<'a> InterFrameContext<'a> {
     }
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.22 per-block aggregate surfaced by
 /// [`PartitionWalker::decode_intra_block_mode_info`]. Carries every
 /// value the §5.11.22 spec body derives or reads in syntax order. The
@@ -38980,6 +39176,7 @@ pub struct DecodedIntraBlockModeInfo {
     pub filter_intra_mode: Option<u8>,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.23 per-block aggregate surfaced by
 /// [`PartitionWalker::decode_inter_block_mode_info`]. Carries the
 /// §5.11.23 prologue + §7.10.2 stack-summary + YMode + RefMvIdx + the
@@ -39267,6 +39464,7 @@ pub struct CoefficientsReadout {
     pub dc_category: u8,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.34 / §5.11.35 / §5.11.36 per-TU enumeration — one entry per
 /// `transform_block( plane, baseX, baseY, txSz, x, y )` invocation the
 /// §5.11.34 `residual()` body would emit.
@@ -39330,6 +39528,7 @@ pub struct ResidualTuTask {
     pub plane_tx_type: u8,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.34 `residual()` post-walk outcome — the per-block list of
 /// per-TU tasks the §5.11.34 outer dispatch emitted, plus the
 /// matching per-TU `coefficients()` readouts.
@@ -39494,6 +39693,7 @@ pub struct ResidualReadout {
     pub skip: bool,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.33 `compute_prediction()` per-plane enumeration — one entry
 /// per `(plane, y, x)` prediction-region the §5.11.33 body visits
 /// inside its `for ( plane ) { ... }` outer loop (with the `is_inter`
@@ -39545,6 +39745,7 @@ pub struct PlanePredictionTask {
     pub have_above: bool,
 }
 
+#[cfg(feature = "decoder")]
 /// §5.11.33 `compute_prediction()` post-walk outcome — the
 /// per-plane prediction-task list plus the §5.11.33 derived flags
 /// (`is_inter_intra`, `is_inter`, `num_planes_visited`).
@@ -39586,17 +39787,110 @@ pub struct ComputePredictionReadout {
     pub tasks: Vec<PlanePredictionTask>,
 }
 
+#[cfg(feature = "decoder")]
 /// Sentinel mode value carried by [`PlanePredictionTask::mode`] on
 /// the §5.11.33 `is_inter == 1` arm (the §5.11.33 `predict_inter`
 /// body needs MV / ref-frame state, not a mode ordinal). Distinct
 /// from every §6.10.x `INTRA_MODES = 13` ordinal value.
 pub const COMPUTE_PRED_MODE_INTER: u8 = 255;
 
+/// `PredMv[ 0 ]` derivation per the §5.11.26 `assign_mv`
+/// **intra-block-copy** arm (av1-spec p.77-78) — the predictor the
+/// §5.11.7 `intra_frame_mode_info( )` `use_intrabc` path feeds to
+/// `read_mv( 0 )`. On this arm `compMode` is forced to `NEWMV`, so an
+/// MV difference is *always* coded: the caller passes the returned
+/// predictor to [`write_read_mv`] with `use_intrabc = true` (selecting
+/// `MvCtx = MV_INTRABC_CONTEXT`), `force_integer_mv = true` and
+/// `allow_high_precision_mv = false` (intra block copy is
+/// integer-only per §5.11.32).
+///
+/// Spec body (av1-spec p.77-78, the `if ( use_intrabc )` arm of
+/// `assign_mv`):
+/// ```text
+///   PredMv[ 0 ] = RefStackMv[ 0 ][ 0 ]
+///   if ( PredMv[ 0 ][ 0 ] == 0 && PredMv[ 0 ][ 1 ] == 0 ) {
+///       PredMv[ 0 ] = RefStackMv[ 1 ][ 0 ]
+///   }
+///   if ( PredMv[ 0 ][ 0 ] == 0 && PredMv[ 0 ][ 1 ] == 0 ) {
+///       sbSize = use_128x128_superblock ? BLOCK_128X128 : BLOCK_64X64
+///       sbSize4 = Num_4x4_Blocks_High[ sbSize ]
+///       if ( MiRow - sbSize4 < MiRowStart ) {
+///           PredMv[ 0 ][ 0 ] = 0
+///           PredMv[ 0 ][ 1 ] = -(sbSize4 * MI_SIZE + INTRABC_DELAY_PIXELS) * 8
+///       } else {
+///           PredMv[ 0 ][ 0 ] = -(sbSize4 * MI_SIZE * 8)
+///           PredMv[ 0 ][ 1 ] = 0
+///       }
+///   }
+/// ```
+///
+/// Unlike the inter arm (`assign_mv_pred_mv`), no `NumMvFound` bound
+/// applies to the two `RefStackMv` reads: the §7.10.2.12 extra-search
+/// single-prediction tail pads `RefStackMv[ idx ][ 0 ]` for `idx <
+/// 2` with `GlobalMvs[ 0 ]` **without** incrementing `NumMvFound`
+/// ("for single prediction, NumMvFound is not incremented by the
+/// addition of global motion candidates"), so both slots are always
+/// written before `assign_mv` reads them — and on an intra-block-copy
+/// block `GlobalMvs[ 0 ]` is the zero vector (§7.10.2.1: `ref ==
+/// INTRA_FRAME ⇒ mv = 0`), which is exactly what the zero-fallback
+/// chain absorbs.
+///
+/// The zero-MV fallback points at the most recent column of
+/// already-reconstructed superblocks: one superblock up
+/// (`-(sbSize4 * MI_SIZE * 8)` in row component) when the block is not
+/// in the tile's top superblock row, else `sbSize4 * MI_SIZE +
+/// INTRABC_DELAY_PIXELS` luma samples to the left (the §3
+/// `INTRABC_DELAY_PIXELS = 256` wave-front delay) in column component.
+/// Components are `[ row, col ]` in 1/8-luma-sample units throughout
+/// (`Mv[ ][ 0 ]` = vertical, `Mv[ ][ 1 ]` = horizontal).
+///
+/// `mi_row` / `mi_row_start` are the block's mode-info row and the
+/// enclosing tile's `MiRowStart` (§6.10.4). A `mi_row < mi_row_start`
+/// pair is rejected as a caller bug (`Err(PartitionWalkOutOfRange)`)
+/// — a block cannot sit above its own tile.
+pub fn assign_mv_pred_mv_intrabc(
+    mv_stack: &FindMvStackResult,
+    use_128x128_superblock: bool,
+    mi_row: u32,
+    mi_row_start: u32,
+) -> Result<[i32; 2], crate::Error> {
+    if mi_row < mi_row_start {
+        return Err(crate::Error::PartitionWalkOutOfRange);
+    }
+    let mut pred_mv = mv_stack.ref_stack_mv[0][0];
+    if pred_mv == [0, 0] {
+        pred_mv = mv_stack.ref_stack_mv[1][0];
+    }
+    if pred_mv == [0, 0] {
+        let sb_size = if use_128x128_superblock {
+            BLOCK_128X128
+        } else {
+            BLOCK_64X64
+        };
+        let sb_size4 = NUM_4X4_BLOCKS_HIGH[sb_size] as u32;
+        // `MiRow - sbSize4 < MiRowStart` on spec (unbounded) integers —
+        // rearranged as `MiRow < MiRowStart + sbSize4` so the unsigned
+        // subtraction cannot wrap.
+        if mi_row < mi_row_start + sb_size4 {
+            pred_mv = [
+                0,
+                -((sb_size4 as i32 * MI_SIZE as i32 + INTRABC_DELAY_PIXELS as i32) * 8),
+            ];
+        } else {
+            pred_mv = [-(sb_size4 as i32 * MI_SIZE as i32 * 8), 0];
+        }
+    }
+    Ok(pred_mv)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// Helper for §5.11.23 decode_inter_block_mode_info tests: builds
     /// the §5.9.24 identity-default `gm_params` table
     /// (`gm_params[ref][2] = gm_params[ref][5] = 1 <<
@@ -40880,6 +41174,7 @@ mod tests {
         assert_eq!(segment_id_ctx(Some(3), None, None), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: decode a `skip` symbol through a default CDF selected
     /// by §8.3.2, driving the real §8.2 `SymbolDecoder`.
     ///
@@ -40912,6 +41207,7 @@ mod tests {
         assert_eq!(DEFAULT_SKIP_CDF[2], [4576, 32768, 0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end through a multisymbol partition CDF, confirming the
     /// §8.3.2-selected row drives a valid §8.2.6 decode in range.
     #[test]
@@ -41033,6 +41329,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.31 `MvCtx = use_intrabc ? MV_INTRABC_CONTEXT : 0`.
     #[test]
     fn mv_ctx_derivation_per_spec() {
@@ -41098,6 +41395,7 @@ mod tests {
         assert_eq!(DEFAULT_MV_BIT_CDF[3], [160 * 128, 32768, 0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `mv_joint` (4-value) default CDF selected by §8.3.2, and assert
     /// the §8.3 update path actually mutated the working row + counter.
@@ -41126,6 +41424,7 @@ mod tests {
         assert_eq!(DEFAULT_MV_JOINT_CDF, [4096, 11264, 19328, 32768, 0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end through a binary `mv_bit` default CDF with
     /// `disable_cdf_update == true`, confirming the §8.3.2 selector
     /// drives a valid §8.2.6 decode in range and the working row stays
@@ -41470,6 +41769,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `compound_mode` (8-value) default CDF selected by §8.3.2
     /// `compound_mode_ctx`, confirming the §8.3.2-selected row matches
@@ -41805,6 +42105,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// r487 — the closed form of §5.11.50 equals the literal process
     /// (score array + partial selection sort) for EVERY neighbour
     /// triple (absent, or any index `0..PALETTE_COLORS` — including
@@ -41830,6 +42131,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 `get_palette_color_context` — spec example: every
     /// neighbour holds palette index 0. `scores[0] = 2 + 1 + 2 = 5`;
     /// after the partial selection sort `scores = [5, 0, 0, ...]`. Hash
@@ -41844,6 +42146,7 @@ mod tests {
         assert_eq!(pcc.color_order, [0, 1, 2, 3, 4, 5, 6, 7]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — left = 0, above = 1, no above-left: `scores =
     /// [2, 2, 0, ...]`. The partial selection sort picks the tying
     /// `scores[1]` as the max at i = 1 (already in place) so the
@@ -41857,6 +42160,7 @@ mod tests {
         assert_eq!(&pcc.color_order[..3], &[0, 1, 2]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — left = above = 1 (different from above-left = 0):
     /// `scores[1] = 4`, `scores[0] = 1`. After the partial sort the
     /// index `1` is promoted to slot 0; the remaining indices fall in
@@ -41873,6 +42177,7 @@ mod tests {
         assert_eq!(&pcc.color_order[..4], &[1, 0, 2, 3]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — three distinct neighbours: left = 2, above-left = 1,
     /// above = 3. `scores[1] = 1`, `scores[2] = 2`, `scores[3] = 2`.
     /// The partial sort promotes the first-encountered tied max
@@ -41888,6 +42193,7 @@ mod tests {
         assert_eq!(&pcc.color_order[..5], &[2, 3, 1, 0, 4]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — the no-neighbour case (the top-left corner of the
     /// palette block, `r == 0` and `c == 0`): every `scores[i] = 0`,
     /// the partial sort is a no-op, `ColorOrder` stays the identity,
@@ -41903,6 +42209,7 @@ mod tests {
         assert_eq!(pcc.color_order, [0, 1, 2, 3, 4, 5, 6, 7]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — the `n` argument out of `2..=PALETTE_COLORS` is a
     /// caller bug (the size cdf only emits values in that range). The
     /// helper rejects both `n == 0` / `n == 1` (below the minimum
@@ -41919,6 +42226,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — every neighbour value must itself be a valid
     /// palette index (`< PALETTE_COLORS`). The §5.11.49 walk decodes
     /// `palette_color_idx_*` against a cdf row of width at most
@@ -41940,6 +42248,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — every spec-realisable `(left, above_left, above)`
     /// combination at every palette size produces a `ColorContextHash`
     /// in `0..=PALETTE_MAX_COLOR_CONTEXT_HASH` and a `ColorOrder` that
@@ -42032,6 +42341,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 `get_palette_color_context( colorMap, r, c, n )` — the
     /// 2-D entry point. Build a 4×4 `colorMap` and read at an interior
     /// position; the helper should produce the same result as feeding
@@ -42069,6 +42379,7 @@ mod tests {
         assert_eq!(pcc_lhs, pcc_lhs_ref);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.50 — `get_palette_color_context` boundary-rejection
     /// cases: zero stride, out-of-range `n`, out-of-range column.
     #[test]
@@ -42081,6 +42392,7 @@ mod tests {
         assert!(get_palette_color_context(&color_map, 4, 1, 0, 4).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `palette_color_idx_y` default cdf selected via
     /// [`palette_color_ctx`] applied to the
@@ -42148,6 +42460,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `cfl_alpha_u` (16-value) default CDF selected by §8.3.2
     /// `cfl_alpha_u_ctx`, confirming the selected row matches the §9.4
@@ -42174,6 +42487,7 @@ mod tests {
         assert_eq!(DEFAULT_CFL_ALPHA_CDF[0][0], 7637);
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.5 predict-chroma-from-luma — flat luma (or `alpha == 0`)
     /// leaves the chroma `DC_PRED` base unchanged, because every
     /// `L[i][j]` equals `lumaAvg` ⇒ the scaled high-frequency term is
@@ -42215,6 +42529,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.5 predict-chroma-from-luma — a non-flat luma gradient with
     /// a non-zero alpha rewrites each chroma sample as `Clip1(dc +
     /// Round2Signed(alpha * (L[i][j] - lumaAvg), 6))`. The test mirrors
@@ -42597,6 +42912,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `tx_depth` 3-value default CDF selected by §8.3.2 `tx_depth_ctx`,
     /// confirming the selected row matches the §9.4 default and a valid
@@ -42626,6 +42942,7 @@ mod tests {
         assert_eq!(DEFAULT_TX_16X16_CDF[2][0], 18677);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the §8.2 `SymbolDecoder` through a `txfm_split`
     /// (binary, 3 entries with the trailing counter) default CDF row
     /// selected by §8.3.2 `txfm_split_ctx`, confirming the row matches
@@ -42811,6 +43128,7 @@ mod tests {
         assert_eq!(inter_tx_type_set(2, 3, false), TX_SET_INTER_3);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through an
     /// `inter_tx_type` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the decode
@@ -43077,6 +43395,7 @@ mod tests {
         assert!(intra_dir(true, 0, INTRA_FILTER_MODES).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through an
     /// `intra_tx_type` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the decode
@@ -43262,6 +43581,7 @@ mod tests {
         assert!(ctx.interp_filter_cdf(INTERP_FILTER_CONTEXTS).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through an
     /// `interp_filter` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the decode
@@ -43374,6 +43694,7 @@ mod tests {
         assert!(ctx.motion_mode_cdf(BLOCK_SIZES + 7).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `motion_mode` default CDF selected by the §8.3.2 selection
     /// (`MiSize = 15`, the heaviest-SIMPLE-bias row), confirming the
@@ -43524,6 +43845,7 @@ mod tests {
         assert!(ctx.compound_type_cdf(BLOCK_SIZES + 7).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// `compound_type` default CDF selected by the §8.3.2 selection
     /// (`MiSize = 9`, the strongest-bias reachable row), confirming the
@@ -43552,6 +43874,7 @@ mod tests {
         assert_eq!(DEFAULT_COMPOUND_TYPE_CDF[9], [6172, 32768, 0]);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the §8.2 `SymbolDecoder` through a binary
     /// `comp_group_idx` default CDF (ctx = 2, the lowest-bias context),
     /// confirming the row matches §9.4, the decode is in range and the
@@ -44122,6 +44445,7 @@ mod tests {
         assert!(palette_tokens_args(BLOCK_8X8, 0, 0, 8, 8, PalettePlane::Uv, 0, 2).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end shape: `palette_tokens_args` output drops straight
     /// into `palette_tokens_plane`'s argument list without any
     /// `InvalidPaletteWalkArgs` failure when the inputs are conformant.
@@ -44224,6 +44548,7 @@ mod tests {
         assert!(ctx.uv_mode_cdf(true, INTRA_MODES + 5).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a `y_mode`
     /// default CDF selected by the §8.3.2 selection
     /// (`ctx = Size_Group[ MiSize ]` for a 64×64 `MiSize`, the
@@ -44254,6 +44579,7 @@ mod tests {
         assert_eq!(DEFAULT_Y_MODE_CDF[3][0], 20155);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the §8.2 `SymbolDecoder` through both `uv_mode`
     /// variants (`cfl_allowed` true / false) for the same `YMode`,
     /// confirming each selector picks the correct §9.4 table, the decode
@@ -44402,6 +44728,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through an
     /// angle-delta default CDF selected by the §8.3.2 selection (a
     /// directional `YMode`, here `D45_PRED == V_PRED + 2`), confirming the
@@ -44629,6 +44956,7 @@ mod tests {
         assert_eq!(DEFAULT_TXB_SKIP_CDF[1][0][0], [30371, 32768, 0]);
     }
 
+    #[cfg(feature = "encoder")]
     /// §8.3.2 selectors return the correct §9.4 rows and reject
     /// out-of-range indices.
     #[test]
@@ -44690,6 +45018,7 @@ mod tests {
         assert!(ctx.dc_sign_cdf(0, DC_SIGN_CONTEXTS).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through a
     /// coefficient-entry default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the decoded
@@ -44885,6 +45214,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through the
     /// `coeff_base_eob` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the decoded
@@ -45051,6 +45381,7 @@ mod tests {
         assert!(ctx.coeff_base_cdf(0, 0, SIG_COEF_CONTEXTS).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through the
     /// `coeff_base` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the
@@ -45211,6 +45542,7 @@ mod tests {
         assert!(ctx.coeff_br_cdf(0, 0, LEVEL_CONTEXTS).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through the
     /// `coeff_br` default CDF selected by the §8.3.2 selection,
     /// confirming the chosen row matches the §9.4 source, the
@@ -46097,6 +46429,7 @@ mod tests {
         assert_eq!(DEFAULT_WEDGE_INTER_INTRA_CDF[3][0], 20036);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the real §8.2 `SymbolDecoder` through both an
     /// `interintra` (binary) and an `interintra_mode` default CDF
     /// selected via the §8.3.2 `ctx = Size_Group[ MiSize ] - 1` mapping
@@ -46150,6 +46483,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the §8.2 `SymbolDecoder` through a
     /// `wedge_interintra` default CDF for a `BLOCK_16X16` (`MiSize = 6`,
     /// inside the §5.11.28 reachable band), confirming the row matches
@@ -46311,6 +46645,7 @@ mod tests {
         assert_eq!(DEFAULT_WEDGE_INDEX_CDF[18][1], 987);
     }
 
+    #[cfg(feature = "decoder")]
     /// End-to-end: drive the §8.2 `SymbolDecoder` through a `wedge_index`
     /// default CDF for a `BLOCK_16X16` (`MiSize = 6`, inside the §5.11.28
     /// / §5.11.29 reachable band), confirming the row matches the §9.4
@@ -46512,6 +46847,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The §8.3.2 note explicitly says `split_or_horz` is never allowed
     /// to return a `PARTITION_VERT` outcome — its 2-symbol cdf folds the
     /// `PARTITION_VERT` probability into the split branch. End-to-end:
@@ -46537,6 +46873,7 @@ mod tests {
         // (the derived cdf has only two outcomes), not the decoded value.
     }
 
+    #[cfg(feature = "decoder")]
     /// Symmetric end-to-end test for `split_or_vert`.
     #[test]
     fn decode_split_or_vert_through_derived_cdf() {
@@ -46569,6 +46906,7 @@ mod tests {
     // Round 147 — §5.11.49 palette_tokens diagonal walker tests.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — caller-bug pre-conditions all reject with
     /// [`crate::Error::InvalidPaletteWalkArgs`] before any symbol is
     /// read. The walker never advances the decoder on a rejection.
@@ -46706,6 +47044,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — the corner case of `onscreen_width == block_width`
     /// and `onscreen_height == block_height`: no border-fill happens
     /// and every interior sample of the on-screen rectangle is
@@ -46744,6 +47083,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — horizontal border-fill: for a 2-wide on-screen
     /// block inside a 4-wide block, the (0..onscreen_h) rows must
     /// have columns 2 and 3 replicated from column 1 after the walk.
@@ -46778,6 +47118,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — vertical border-fill: rows from `onscreen_height` up
     /// to `block_height` are replicated from row `onscreen_height - 1`
     /// across the full `block_width`.
@@ -46810,6 +47151,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — combined border-fill: 2x2 on-screen inside a 4x4
     /// block exercises both the right-edge and the bottom-band paths.
     /// The bottom band (rows 2..4) must mirror row 1 across columns
@@ -46847,6 +47189,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — sweeping every spec-realisable `(onscreen_w,
     /// onscreen_h)` shape inside a 4x4 / size-2 palette walk: the
     /// (0,0) seed is preserved, every cell in `0..block_h * stride`
@@ -46885,6 +47228,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — the UV plane runs the same diagonal walk against
     /// the `palette_uv_color_cdf` family. With a size-2 / no-CDF-update
     /// decoder and the same harness as the Y test, the UV path must
@@ -46937,6 +47281,7 @@ mod tests {
         assert!(any_changed, "§8.3 CDF update must touch the UV cdf family");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — chroma-subsampled UV path: the spec adjusts
     /// `blockWidth`, `blockHeight`, `onscreenWidth`, `onscreenHeight`
     /// by `subsampling_{x,y}`, then bumps the width or height by 2 if
@@ -46994,6 +47339,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — confirm the §5.11.50 boundary guards drive the
     /// walker correctly at the (0, c) and (r, 0) edges. With every
     /// cell so far equal to 0 (the §5.11.50 partial sort leaves
@@ -47027,6 +47373,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — degenerate 1-wide block (block_width == 1,
     /// onscreen_width == 1). The diagonal walk `i < 1 + onscreen_h - 1`
     /// reduces to a single column; only the (0,0) seed is written for
@@ -47081,6 +47428,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.49 — `read_symbol` byte-underflow propagates as
     /// `Error::UnexpectedEnd` (the §8.2 path) rather than as one of
     /// the walker's caller-bug variants. We provoke this by giving
@@ -47490,6 +47838,7 @@ mod tests {
     // Round 151 — §5.11.4 decode_partition walker tests.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper: force one of the §8.3.2 partition CDFs (an 11-entry
     /// W16/W32/W64 or 10-entry W128 row) to select `symbol` on the
     /// next [`SymbolDecoder::read_symbol`] against a fresh decoder
@@ -47539,6 +47888,7 @@ mod tests {
         assert!(!g2.is_inside(8, 48));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.4 first conditional: `r >= MiRows || c >= MiCols`
     /// returns 0 — the walker emits no leaves and reads no symbol.
     #[test]
@@ -47573,6 +47923,7 @@ mod tests {
         assert!(walker.blocks().is_empty());
     }
 
+    #[cfg(feature = "decoder")]
     /// `bSize < BLOCK_8X8` short-circuit at BLOCK_4X4: `partition =
     /// PARTITION_NONE`, single BLOCK_4X4 leaf emitted, no symbol read.
     /// (BLOCK_4X8 / BLOCK_8X4 are rectangular and therefore
@@ -47609,6 +47960,8 @@ mod tests {
         assert_eq!(walker.blocks()[0].mi_col, 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §6.10.4 `MiSizes[]` grid-fill invariant: every cell of the
     /// leaf's `bh4 * bw4` footprint carries `sub_size`. Drives a
     /// single BLOCK_4X4 leaf at `(4, 8)` via the `bSize < BLOCK_8X8`
@@ -47640,6 +47993,7 @@ mod tests {
         assert_eq!(walker.mi_sizes()[4 * 32 + 9], BLOCK_INVALID);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.4 `!hasRows && !hasCols` fall-through: PARTITION_SPLIT
     /// is selected without reading a symbol, then the four quadrants
     /// are all out-of-bounds (the early-return path). Net result:
@@ -47701,6 +48055,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_NONE at BLOCK_16X16: single leaf, sub_size ==
     /// BLOCK_16X16.
     #[test]
@@ -47729,6 +48084,7 @@ mod tests {
         assert_eq!(walker.blocks()[0].mi_col, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_HORZ at BLOCK_16X16: 2 leaves of BLOCK_16X8
     /// stacked vertically.
     #[test]
@@ -47770,6 +48126,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_VERT at BLOCK_16X16: 2 leaves of BLOCK_8X16.
     #[test]
     fn decode_partition_forced_vert_emits_two_leaves() {
@@ -47797,6 +48154,7 @@ mod tests {
         assert_eq!(walker.blocks()[1].mi_col, 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_HORZ_4 at BLOCK_16X16: 4 leaves of BLOCK_16X4.
     #[test]
     fn decode_partition_forced_horz_4_emits_four_leaves() {
@@ -47826,6 +48184,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_VERT_4 at BLOCK_16X16: 4 leaves of BLOCK_4X16.
     #[test]
     fn decode_partition_forced_vert_4_emits_four_leaves() {
@@ -47854,6 +48213,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_HORZ_A at BLOCK_16X16: 3 leaves: 2 splitSize
     /// (BLOCK_8X8) + 1 subSize (BLOCK_16X8).
     #[test]
@@ -47887,6 +48247,7 @@ mod tests {
         assert_eq!(walker.blocks()[2].mi_row, 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_VERT_B at BLOCK_16X16: 3 leaves: 1 subSize
     /// (BLOCK_8X16) + 2 splitSize (BLOCK_8X8).
     #[test]
@@ -47920,6 +48281,7 @@ mod tests {
         assert_eq!(walker.blocks()[2].mi_col, 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// Forced PARTITION_SPLIT at BLOCK_16X16 with all sub-BLOCK_8X8
     /// children forced to PARTITION_NONE: 4 leaves of BLOCK_8X8 in
     /// the spec's documented quadrant order.
@@ -47964,6 +48326,8 @@ mod tests {
         assert_eq!(walker.blocks()[3].mi_col, 2);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §6.10.4 grid-fill: after a forced PARTITION_HORZ at
     /// BLOCK_16X16, every cell of the two BLOCK_16X8 leaves' `bh4 *
     /// bw4` footprints carries `BLOCK_16X8`, and adjacent cells stay
@@ -48010,6 +48374,7 @@ mod tests {
         assert_eq!(walker.mi_sizes()[4 * 32], BLOCK_INVALID);
     }
 
+    #[cfg(feature = "decoder")]
     /// Smoke test: a full walk against the §9.4 default CDFs at the
     /// W128 superblock size completes without error and emits
     /// well-formed leaves entirely inside the frame extent. The
@@ -48051,6 +48416,7 @@ mod tests {
         assert!(total <= (32 * 32) as u64);
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 partition_ctx derivation: the walker computes `above`
     /// and `left` against the §6.10.4 MiSizes grid populated by
     /// previously-decoded leaves. At the (0, 0) superblock, both
@@ -48072,6 +48438,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `partition_ctx_for` after a leaf decode: if a wider neighbour
     /// is present, the §8.3.2 `Mi_Width_Log2[ ... ] < bsl` test fails
     /// (neighbour width >= bsl) and the corresponding bit stays
@@ -48131,6 +48498,7 @@ mod tests {
         assert!(PartitionWalker::new(u32::MAX, u32::MAX, geom).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// `take_blocks` drains and resets the internal buffer.
     #[test]
     fn take_blocks_drains_buffer() {
@@ -48157,6 +48525,7 @@ mod tests {
     // Round 152 — §5.11.11 read_skip walker tests.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper: force a 2-symbol CDF (here `skip_cdf[ctx]` which has
     /// length 3) to select `symbol` on the next `read_symbol`.
     /// `Default_Skip_Cdf` rows have shape `[a, 1 << 15, 0]`; the §8.2.6
@@ -48174,6 +48543,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.11 first branch: `SegIdPreSkip && seg_feature_active(
     /// SEG_LVL_SKIP )` ⇒ `skip = 1`, no symbol read. The decoder
     /// position must not advance.
@@ -48201,6 +48571,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.11 else branch with a rigged CDF forcing symbol 0
     /// (skip = 0): the decoder advances past the S() symbol and the
     /// returned value matches.
@@ -48227,6 +48598,8 @@ mod tests {
         assert_eq!(skip, 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.11 else branch with a rigged CDF forcing symbol 1
     /// (skip = 1): the returned value matches and the value is stamped
     /// into the `Skips[]` grid over the block's `bh4 * bw4` footprint.
@@ -48267,6 +48640,8 @@ mod tests {
         assert_eq!(walker.skips()[4 * 32], 0, "row 4 outside footprint");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.11 seg short-circuit also stamps the `Skips[]` grid
     /// footprint to 1 (the spec's §5.11.5 footer applies regardless of
     /// which branch produced the skip value).
@@ -48298,6 +48673,7 @@ mod tests {
         assert_eq!(walker.skips()[4 * 32 + 8], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 skip-ctx walk: at the frame origin both AvailU and AvailL
     /// are false ⇒ ctx = 0. The chosen CDF row's first symbol fires.
     /// Test setup: skip_cdf[0] forced to select symbol 1, skip_cdf[1..]
@@ -48323,6 +48699,8 @@ mod tests {
         assert_eq!(skip, 1, "origin selects skip_cdf[0] which forces 1");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §8.3.2 skip-ctx walk with two `Skips[]=1` neighbours: ctx = 2.
     /// Two prior `decode_skip` calls at (0, 0) and (0, 2) seed the
     /// above neighbour `Skips[0][2]=1` for the block at (2, 2), and
@@ -48368,6 +48746,8 @@ mod tests {
         assert_eq!(skip, 0, "ctx = 2 was picked (skip_cdf[2] forces 0)");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §8.3.2 skip-ctx walk with one `Skips[]=1` above-neighbour and
     /// no left-neighbour available (`AvailL = false`): ctx = 1.
     /// Place the block at (1, 0) on a frame whose tile_col_start = 0:
@@ -48404,6 +48784,7 @@ mod tests {
         assert_eq!(skip, 0, "ctx = 1 selected (skip_cdf[1] forces 0)");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 skip-ctx walk respects non-zero tile origin: a block at
     /// the tile's top-left corner has `AvailU = AvailL = false` even
     /// though the global mi-grid neighbour cells exist. Place the
@@ -48444,6 +48825,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill clipping: a leaf straddling the right edge of
     /// the frame fills only the in-grid portion of its `bw4`
     /// footprint. BLOCK_16X16 (bw4 = bh4 = 4) at (0, 30) on a 32-col
@@ -48470,6 +48853,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Out-of-range guards: `mi_row >= MiRows`, `mi_col >= MiCols`,
     /// `sub_size >= BLOCK_SIZES` all surface
     /// `Error::PartitionWalkOutOfRange`.
@@ -48499,6 +48883,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill initial state: a fresh PartitionWalker has
     /// every `Skips[]` cell at 0 (the §9.4 default before any block is
     /// decoded).
@@ -48517,6 +48902,7 @@ mod tests {
 
     // Round 154 — §5.11.10 read_skip_mode walker tests.
 
+    #[cfg(feature = "decoder")]
     /// Helper: force a 2-symbol skip_mode CDF row (length 3) to select
     /// `symbol` on the next `read_symbol`. Mirrors `force_binary_cdf`
     /// (the §9.4 `DEFAULT_SKIP_MODE_CDF` rows are also `[a, 1 << 15,
@@ -48529,6 +48915,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 short-circuit set (case 1: seg short-circuit):
     /// `seg_feature_active(SEG_LVL_SKIP / REF_FRAME / GLOBALMV)` any
     /// true ⇒ `skip_mode = 0`, no symbol read. The decoder position
@@ -48557,6 +48944,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 short-circuit set (case 2: !skip_mode_present): the
     /// frame-header scalar from §5.9.21 is off ⇒ `skip_mode = 0`, no
     /// symbol read.
@@ -48580,6 +48968,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 short-circuit set (case 3a: Block_Width < 8): a
     /// BLOCK_4X8 block (Block_Width = 4) ⇒ `skip_mode = 0`, no symbol
     /// read.
@@ -48603,6 +48992,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 short-circuit set (case 3b: Block_Height < 8): a
     /// BLOCK_8X4 block (Block_Height = 4) ⇒ `skip_mode = 0`, no
     /// symbol read.
@@ -48626,6 +49016,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.10 else branch with a rigged CDF forcing symbol 0
     /// (skip_mode = 0): the returned value matches.
     #[test]
@@ -48650,6 +49041,8 @@ mod tests {
         assert_eq!(skip_mode, 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.10 else branch with a rigged CDF forcing symbol 1
     /// (skip_mode = 1): the returned value matches and the value is
     /// stamped into the `SkipModes[]` grid over the block's
@@ -48691,6 +49084,7 @@ mod tests {
         assert_eq!(walker.skip_modes()[4 * 32], 0, "row 4 outside footprint");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 origin ctx = 0: at the frame origin both `AvailU` and
     /// `AvailL` are false, so the ctx-0 row's rigged CDF drives the
     /// read.
@@ -48716,6 +49110,7 @@ mod tests {
         assert_eq!(skip_mode, 1, "ctx-0 row should drive the read");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx-2 path: two prior `SkipModes = 1` neighbours
     /// (above and left) ⇒ ctx = 2; pick the ctx-2 row to drive the
     /// read.
@@ -48766,6 +49161,7 @@ mod tests {
         assert_eq!(v11, 1, "ctx-2 (above = left = 1) row drives");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx with non-zero tile origin: a tile starting at
     /// (mi_row_start = 4, mi_col_start = 4) clears both `AvailU` and
     /// `AvailL` at the tile-origin block (4, 4); ctx = 0.
@@ -48794,6 +49190,8 @@ mod tests {
         assert_eq!(v, 1, "tile origin ⇒ ctx = 0 regardless of grid");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill right-edge clip: a BLOCK_16X16 at
     /// (0, mi_cols - 2) stamps only the in-grid columns (2 out of the
     /// 4 `bw4` cells).
@@ -48825,6 +49223,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Out-of-range guards: `mi_row >= MiRows`, `mi_col >= MiCols`,
     /// `sub_size >= BLOCK_SIZES` all surface
     /// `Error::PartitionWalkOutOfRange`.
@@ -48854,6 +49253,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill initial state: a fresh PartitionWalker has
     /// every `SkipModes[]` cell at 0.
     #[test]
@@ -48871,6 +49271,7 @@ mod tests {
 
     // Round 155 — §5.11.12 read_delta_qindex walker tests.
 
+    #[cfg(feature = "decoder")]
     /// Helper: force a length-5 CDF row to select `symbol` on the next
     /// `read_symbol`. Matches the `Default_Delta_Q_Cdf` shape (four
     /// literal values `0..=DELTA_Q_SMALL` plus the §8.2.6 counter
@@ -48911,6 +49312,7 @@ mod tests {
         assert_eq!(ctx.delta_q_cdf(), &DEFAULT_DELTA_Q_CDF);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 short-circuit: `MiSize == sbSize && skip` ⇒ no symbol
     /// read, `CurrentQIndex` unchanged. With `use_128x128_superblock
     /// == false`, `sbSize == BLOCK_64X64`.
@@ -48946,6 +49348,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "no bit consumed");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 short-circuit (128x128 variant): `sbSize ==
     /// BLOCK_128X128` when `use_128x128_superblock == true`.
     #[test]
@@ -48997,6 +49400,7 @@ mod tests {
         assert_eq!(q2, 64);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 outer gate: `!ReadDeltas` ⇒ no symbol read,
     /// `CurrentQIndex` unchanged. (`skip` doesn't matter when the
     /// outer gate is off.)
@@ -49031,6 +49435,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 else branch: a rigged CDF forcing `delta_q_abs = 0`
     /// ⇒ `CurrentQIndex` unchanged (the `if (delta_q_abs)` body is
     /// skipped, no sign-bit / no shift). One symbol bit consumed.
@@ -49054,6 +49459,7 @@ mod tests {
         assert_eq!(q, 80, "delta_q_abs = 0 ⇒ CurrentQIndex unchanged");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 literal-positive path: `delta_q_abs = 1`, sign = 0,
     /// `delta_q_res = 0` ⇒ `CurrentQIndex += 1`.
     #[test]
@@ -49079,6 +49485,7 @@ mod tests {
         assert_eq!(walker.current_q_index(), 101);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 literal-positive path with `delta_q_res = 2`:
     /// `CurrentQIndex += (delta_q_abs << 2) = +4`.
     #[test]
@@ -49101,6 +49508,7 @@ mod tests {
         assert_eq!(q, 54, "50 + (1 << 2) = 54");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.2.2 / §8.2.5: with all-zero source bytes, every L(1)
     /// `read_bool` yields 0. We rely on this to test positive-delta
     /// paths deterministically (the negative path would require
@@ -49121,6 +49529,7 @@ mod tests {
         assert_eq!(l, 0, "all-zero bytes ⇒ L(1) = 0");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 Clip3(1, 255) lower bound: a large negative delta
     /// from a tiny `CurrentQIndex` clips at 1. The arithmetic-decoder
     /// `L(1)` sign-bit is shared with §8.2.3 `read_bool` and cannot
@@ -49152,6 +49561,7 @@ mod tests {
         assert_eq!(q, 1, "hostile seed + tiny +ve delta still clamps to 1");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 Clip3(1, 255) upper bound: a large positive delta
     /// from a near-max `CurrentQIndex` clips at 255.
     #[test]
@@ -49176,6 +49586,7 @@ mod tests {
         assert_eq!(q, 255);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 DELTA_Q_SMALL escape ladder: `delta_q_abs ==
     /// DELTA_Q_SMALL` triggers the L(3) + L(n+1) ladder. With
     /// `delta_q_rem_bits = 0` (read as L(3)=0), n = 1, `abs_bits =
@@ -49203,6 +49614,7 @@ mod tests {
         assert_eq!(q, 103, "100 + 3 = 103");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.12 DELTA_Q_SMALL escape ladder result stays in
     /// [1, 255] regardless of the ladder's L() outputs: an FF-byte
     /// stream forces the S() read into the escape branch (the
@@ -49241,6 +49653,7 @@ mod tests {
         assert_eq!(q, 203);
     }
 
+    #[cfg(feature = "decoder")]
     /// CurrentQIndex carries across multiple §5.11.12 calls: a +1
     /// then another +1 with `delta_q_res = 0` from a seed of 100
     /// ends at 102.
@@ -49282,6 +49695,7 @@ mod tests {
         assert_eq!(walker.current_q_index(), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// Out-of-range guards: `mi_row >= MiRows`, `mi_col >= MiCols`,
     /// `sub_size >= BLOCK_SIZES` all surface
     /// `Error::PartitionWalkOutOfRange`.
@@ -49313,6 +49727,7 @@ mod tests {
 
     // Round 156 — §5.11.13 read_delta_lf walker tests.
 
+    #[cfg(feature = "decoder")]
     /// Helper: force a length-5 CDF row to select `symbol` on the next
     /// `read_symbol`. Mirrors `force_delta_q_cdf` for the §5.11.13
     /// `delta_lf_abs` literal-branch CDFs.
@@ -49356,6 +49771,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 short-circuit: `MiSize == sbSize && skip` ⇒ no
     /// symbol read, `DeltaLF[]` unchanged. With
     /// `use_128x128_superblock == false`, `sbSize == BLOCK_64X64`.
@@ -49392,6 +49808,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "no bit consumed");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 short-circuit (128x128 variant): when
     /// `use_128x128_superblock == true`, `sbSize == BLOCK_128X128`.
     #[test]
@@ -49427,6 +49844,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 outer gate: `!ReadDeltas` ⇒ no symbol read,
     /// accumulator unchanged regardless of `delta_lf_present`.
     #[test]
@@ -49462,6 +49880,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 outer gate: `!delta_lf_present` ⇒ no symbol read
     /// even when `ReadDeltas` is on (the `&&` second clause).
     #[test]
@@ -49497,6 +49916,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 single-LF branch: `delta_lf_multi == 0` ⇒
     /// `frameLfCount = 1`, only `DeltaLF[ 0 ]` updated, and the
     /// `TileDeltaLFCdf` row is consulted.
@@ -49535,6 +49955,7 @@ mod tests {
         assert_eq!(row[3], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 multi-LF colour branch: `delta_lf_multi == 1` and
     /// `mono_chrome == false` ⇒ `frameLfCount == FRAME_LF_COUNT = 4`,
     /// all four slots updated. With every multi-row forced to land
@@ -49574,6 +49995,8 @@ mod tests {
         assert_eq!(row, [1, 1, 1, 1], "all four edge categories incremented");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r378 §5.11.5 `DeltaLFs[ r + y ][ c + x ][ i ] = DeltaLF[ i ]`
     /// per-mi grid-fill: after a §5.11.13 `decode_delta_lf` updates the
     /// accumulator, `stamp_delta_lfs` writes that value over the block's
@@ -49639,6 +50062,7 @@ mod tests {
         assert_eq!(walker.delta_lf_at(32, 0, 0), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 multi-LF monochrome branch: `delta_lf_multi == 1`
     /// and `mono_chrome == true` ⇒ `frameLfCount == FRAME_LF_COUNT -
     /// 2 = 2`. Only the two Y slots (`DeltaLF[0]`, `DeltaLF[1]`) are
@@ -49677,6 +50101,7 @@ mod tests {
         assert_eq!(row, [1, 1, 0, 0], "only Y-horiz / Y-vert touched");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 zero-`delta_lf_abs` no-update: a forced CDF returning
     /// 0 ⇒ the `if (deltaLfAbs)` body is skipped, no sign-bit read,
     /// `DeltaLF[]` row unchanged.
@@ -49712,6 +50137,7 @@ mod tests {
         assert_eq!(row, [0; FRAME_LF_COUNT]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 literal-positive path with `delta_lf_res = 2`:
     /// `delta_lf_abs = 1`, sign = 0 ⇒ `DeltaLF[0] += (1 << 2) = 4`.
     #[test]
@@ -49746,6 +50172,7 @@ mod tests {
         assert_eq!(row[0], 4, "0 + (1 << 2) = 4");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 `Clip3(-MAX_LOOP_FILTER, MAX_LOOP_FILTER)` upper
     /// bound: a large positive delta from a near-max seed clips at
     /// `MAX_LOOP_FILTER = 63`.
@@ -49786,6 +50213,7 @@ mod tests {
         assert_eq!(row[0], MAX_LOOP_FILTER);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 `Clip3(-MAX_LOOP_FILTER, MAX_LOOP_FILTER)` lower
     /// bound via hostile seed: like the §5.11.12 lower-bound test,
     /// the all-zero-bytes sign read flips positive, but a sufficiently
@@ -49828,6 +50256,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 DELTA_LF_SMALL escape ladder minimum value: a forced
     /// `delta_lf_abs = DELTA_LF_SMALL = 3` with all-zero bytes ⇒
     /// `L(3) = 0 ⇒ n = 1`, `L(1) = 0 ⇒ abs_bits = 0` ⇒ `deltaLfAbs
@@ -49865,6 +50294,7 @@ mod tests {
         assert_eq!(row[0], 3);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.13 cross-call accumulation in the single-LF branch:
     /// two consecutive `+1` calls ⇒ `DeltaLF[0]` reaches 2.
     #[test]
@@ -49916,6 +50346,7 @@ mod tests {
         assert_eq!(r2[0], 2);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.2: a fresh `PartitionWalker::current_delta_lf` is all
     /// zero (matches the `for ( i = 0; i < FRAME_LF_COUNT; i++ )
     /// DeltaLF[ i ] = 0` line). `reset_current_delta_lf` returns it
@@ -49956,6 +50387,7 @@ mod tests {
         assert_eq!(walker.current_delta_lf(), &[0; FRAME_LF_COUNT]);
     }
 
+    #[cfg(feature = "encoder")]
     /// Out-of-range guards: `mi_row >= MiRows`, `mi_col >= MiCols`,
     /// `sub_size >= BLOCK_SIZES` all surface
     /// §5.11.55 fresh-walker init: every `cdef_idx[]` cell starts at
@@ -49973,6 +50405,7 @@ mod tests {
         assert!(walker.cdef_idx().iter().all(|&v| v == -1));
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.55: `clear_cdef( r, c )` with `use_128x128_superblock ==
     /// false` stamps `-1` at exactly one anchor cell.
     #[test]
@@ -49990,6 +50423,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[5 * 32 + 7], -1);
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.55: `clear_cdef( r, c )` with `use_128x128_superblock ==
     /// true` stamps `-1` at four 64×64 anchor cells (`cdefSize4 = 16`
     /// stride).
@@ -50015,6 +50449,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[1], -1);
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.55: `clear_cdef( r, c )` silently skips out-of-grid
     /// anchor cells (the bottom/right superblock can straddle the
     /// frame edge).
@@ -50034,6 +50469,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[16 * 24 + 16], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 short-circuit: `skip != 0` ⇒ no symbol read, anchor
     /// sentinel unchanged.
     #[test]
@@ -50065,6 +50501,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 short-circuit: `CodedLossless == true` ⇒ no read.
     #[test]
     fn decode_cdef_coded_lossless_short_circuit() {
@@ -50085,6 +50522,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 short-circuit: `!enable_cdef` ⇒ no read. This is the
     /// common case for sequences that opted out of CDEF in the §5.5.1
     /// sequence header.
@@ -50117,6 +50555,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 short-circuit: `allow_intrabc == true` ⇒ no read.
     #[test]
     fn decode_cdef_allow_intrabc_short_circuit() {
@@ -50147,6 +50586,8 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.56 first-leaf-in-anchor path with `cdef_bits = 2`:
     /// `L(2)` reads two bits MSB-first. Bytes `0b11_000000…` ⇒
     /// `cdef_idx = 0b11 = 3`. The anchor and the leaf's `w4 = h4 = 4`
@@ -50180,6 +50621,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 second leaf in the same 64×64 anchor: `cdef_idx[ r
     /// ][ c ] != -1` ⇒ no read, anchor value returned unchanged.
     #[test]
@@ -50212,6 +50654,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.56 `cdef_bits == 0` edge case: `L(0)` reads zero bits
     /// and returns 0; the anchor still transitions from `-1` to `0`.
     /// This matches the spec's `1 << cdef_bits == 1` single-strength
@@ -50236,6 +50680,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[0], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 `cdef_bits == 3` upper bound: three literal bits can
     /// encode values 0..=7. Bytes `0b1110_0000…` ⇒ `0b111 = 7`.
     #[test]
@@ -50256,6 +50701,8 @@ mod tests {
         assert_eq!(v, 7);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.56 mask logic: a leaf at (MiRow = 10, MiCol = 13) inside
     /// a 64×64 anchor (`cdefMask4 = ~15`, so `cdefMask4 & x` zeroes
     /// the low 4 bits) anchors at (0, 0). The stamp lands at the
@@ -50284,6 +50731,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.56 BLOCK_128X128 spans four 64×64 anchors: a single
     /// 128×128 leaf at (0, 0) should stamp all four. `w4 = h4 = 32`,
     /// stride `cdefSize4 = 16`, so the inner loop visits (0, 0),
@@ -50321,6 +50770,8 @@ mod tests {
         assert_eq!(walker.cdef_idx()[16 * 32 + 20], -1);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.56 grid-fill clips at the frame's right/bottom edge: a
     /// 64×64 anchor at (16, 16) in a 24×24 mi-grid leaves the
     /// out-of-grid 32-aligned anchors untouched (no panic).
@@ -50345,6 +50796,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[16 * 24 + 16], v);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 short-circuit when anchor already non-sentinel: even
     /// with `skip=1`, the returned value is the anchor's current
     /// stamp (a prior leaf's `decode_cdef` write), not `-1`. Verifies
@@ -50374,6 +50826,8 @@ mod tests {
         assert_eq!(v, 3, "short-circuit returns anchor's existing stamp");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.55 `clear_cdef` after a stamp restores `-1` so a fresh
     /// superblock at the same coordinates can re-read.
     #[test]
@@ -50396,6 +50850,7 @@ mod tests {
         assert_eq!(walker.cdef_idx()[0], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.15 bridge: build a 16×16-mi (64×64-luma) walker, stamp a
     /// uniform `cdef_idx = -1` (the §5.11.55 sentinel everywhere), and
     /// drive [`PartitionWalker::cdef_frame_from_idx`]. With every anchor
@@ -50434,6 +50889,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.15 bridge equivalence: a stamped anchor with a non-zero
     /// primary strength and a non-skip block must produce exactly what a
     /// hand-built [`CdefFrameContext`] over the same grids produces — and
@@ -50520,6 +50976,7 @@ mod tests {
         assert_ne!(bridge_dst, base, "the §7.15.3 filter actually fired");
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.15 bridge: a non-`-1` anchor whose whole 8×8 block is skipped
     /// (`Skips[r][c] && Skips[r+1][c] && Skips[r][c+1] && Skips[r+1][c+1]`)
     /// must NOT filter — the §7.15.1 `skip` conjunction returns the copy.
@@ -50564,6 +51021,7 @@ mod tests {
         assert_eq!(dst, base, "fully-skipped block is a pure copy");
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.15 bridge with chroma: the §7.15.1 copy loop must respect the
     /// per-plane subsampling shift when writing `CdefFrame[ 1 ]` /
     /// `CdefFrame[ 2 ]`. A sentinel grid over a 4:2:0 frame leaves both
@@ -50626,6 +51084,7 @@ mod tests {
         assert_eq!(dst_pb[2].samples, &v_src[..], "V copied (4:2:0)");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.56 caller-bug guards: `mi_row` past frame extent,
     /// `mi_col` past frame extent, `sub_size == BLOCK_SIZES`, and
     /// `cdef_bits > 3` all ⇒ `Error::PartitionWalkOutOfRange`.
@@ -50658,6 +51117,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// `Error::PartitionWalkOutOfRange`.
     #[test]
     fn decode_delta_lf_rejects_out_of_range() {
@@ -50728,6 +51188,7 @@ mod tests {
     // Round 158 — §5.11.20 read_is_inter walker tests.
     // ---------------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Helper: force a 2-symbol is_inter CDF row (length 3) to select
     /// `symbol` on the next `read_symbol`. Mirrors `force_skip_mode_cdf`
     /// (the §9.4 `DEFAULT_IS_INTER_CDF` rows are also `[a, 1 << 15,
@@ -50740,6 +51201,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill initial state: a fresh PartitionWalker has
     /// every `IsInters[]` cell at 0 (the §9.4 default before any block
     /// is decoded).
@@ -50756,6 +51218,7 @@ mod tests {
         assert!(walker.is_inters().iter().all(|&v| v == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 1: `skip_mode == 1` ⇒ `is_inter = 1`, no symbol
     /// read. The decoder position must not advance. A buffer of
     /// `0xFF` bytes would steer any spurious `S()` away from 0, so
@@ -50794,6 +51257,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 2 (intra-routing branch):
     /// `seg_feature_active(SEG_LVL_REF_FRAME) == true` +
     /// `FeatureData[..][SEG_LVL_REF_FRAME] == INTRA_FRAME` (encoded by
@@ -50829,6 +51293,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 2 (inter-routing branch):
     /// `seg_feature_active(SEG_LVL_REF_FRAME) == true` +
     /// `FeatureData[..][SEG_LVL_REF_FRAME] != INTRA_FRAME` (encoded
@@ -50864,6 +51329,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 Arm 3: `seg_feature_active(SEG_LVL_GLOBALMV) == true`
     /// ⇒ `is_inter = 1`, no symbol read.
     #[test]
@@ -50896,6 +51362,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 arm-ordering invariant: when both `skip_mode == 1`
     /// AND `seg_ref_frame_active == true` AND
     /// `seg_ref_frame_is_inter == false`, Arm 1 fires first ⇒
@@ -50933,6 +51400,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 arm-ordering invariant: when Arm 2 is active
     /// (`seg_ref_frame_active == true`), the `seg_globalmv_active`
     /// flag must NOT be checked — even if it would have produced
@@ -50966,6 +51434,7 @@ mod tests {
         assert_eq!(is_inter, 0, "Arm 2 (seg_ref_frame=intra) wins over Arm 3");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.20 else branch with a rigged CDF forcing symbol 0
     /// (`is_inter = 0`): the returned value matches.
     #[test]
@@ -51000,6 +51469,8 @@ mod tests {
         assert_eq!(is_inter, 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.20 else branch with a rigged CDF forcing symbol 1
     /// (`is_inter = 1`): the returned value matches and the value is
     /// stamped into the `IsInters[]` grid over the block's
@@ -51051,6 +51522,7 @@ mod tests {
         assert_eq!(walker.is_inters()[4 * 32], 0, "row 4 outside footprint");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 origin ctx = 0: at the frame origin both `AvailU` and
     /// `AvailL` are false, so the ctx-0 row's rigged CDF drives the
     /// read. Other rows are zeroed (in a way that would not yield
@@ -51091,6 +51563,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx = 3 (both neighbours intra): two prior decode_is_inter
     /// calls write `is_inter = 0` at (0, 0) and (0, 4) so the block at
     /// (4, 4) sees both an above neighbour (intra) and a left
@@ -51169,6 +51642,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx = 1 (exactly one neighbour intra, both available):
     /// the seed block at (0, 4) stamps intra; an inter seed block at
     /// (4, 0) stamps inter. The (4, 4) block sees above intra
@@ -51251,6 +51725,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx = 2 (only one neighbour available, that neighbour
     /// is intra). A tile origin shifted away from the frame origin
     /// makes `AvailL` false at the tile-column origin; an above
@@ -51323,6 +51798,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.5 grid-fill clip: a `BLOCK_16X16` leaf at
     /// `(MiRows - 2, MiCols - 2)` straddles both bottom and right
     /// edges. Only the 4 cells inside the frame should get stamped;
@@ -51371,6 +51848,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Out-of-range guard: `mi_row >= MiRows`, `mi_col >= MiCols`, or
     /// `sub_size >= BLOCK_SIZES` all yield
     /// `Error::PartitionWalkOutOfRange` without any state mutation.
@@ -51415,6 +51893,7 @@ mod tests {
     // Exercises [`PartitionWalker::decode_segment_id`].
     // ---------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// Builds a rigged `Default_Segment_Id_Cdf`-shaped row (length
     /// `MAX_SEGMENTS + 1 = 9`) that, against a freshly-initialised
     /// `SymbolDecoder` over zero bytes (so `SymbolValue = 32767`),
@@ -51451,6 +51930,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `if ( skip ) segment_id = pred` short-circuit: no
     /// symbol is read against the bitstream, and the empty-neighbour
     /// case (frame origin, no prior calls ⇒ all three neighbours -1
@@ -51488,6 +51968,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[2], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 skip short-circuit propagates the neighbour `pred`
     /// (matching `prevU == prevL` ⇒ pred = prevU). Two prior calls
     /// at (0, 0) and (0, 2) stamp `segment_id = 5` into row 0 cols
@@ -51534,6 +52015,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[4 * 16], 5);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 non-skip path: `S()` returns `diff = 0` ⇒
     /// `neg_deinterleave(0, pred, max)`. For `pred = 0`, the
     /// `if (!ref) return diff` branch fires ⇒ `segment_id = 0`.
@@ -51570,6 +52052,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[2 * 16], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §6.10.8 conformance reject: the `S()` alphabet is the full
     /// 8-symbol `Default_Segment_Id_Cdf` regardless of the frame's
     /// `last_active_seg_id`, so a malformed stream can code a symbol
@@ -51622,6 +52105,7 @@ mod tests {
         assert_eq!(sid, 5, "diff == last_active_seg_id is in range");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 non-skip path with a non-zero `pred`: drives the
     /// upward/downward `neg_deinterleave` arm. For `pred = 2`,
     /// `max = 8`, `2 * ref = 4 < max ⇒ upper branch`. `diff = 0`
@@ -51643,6 +52127,7 @@ mod tests {
         assert_eq!(neg_deinterleave(7, 2, 8), 7);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `neg_deinterleave` `2 * ref >= max` branch. For
     /// `pred = 5`, `max = 8`, `2 * ref = 10 >= max ⇒ lower branch`,
     /// `2 * (max - ref - 1) = 4`. `diff = 0` is even ⇒ `pred - 0 =
@@ -51662,6 +52147,7 @@ mod tests {
         assert_eq!(neg_deinterleave(7, 5, 8), 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 `neg_deinterleave` edge cases: `ref == 0` ⇒ identity
     /// (returns `diff` unchanged); `ref == max - 1` ⇒ `max - diff -
     /// 1` (the full alphabet inverted).
@@ -51683,6 +52169,8 @@ mod tests {
         assert_eq!(neg_deinterleave(1, 1, 2), 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.9 encoder-side `neg_interleave` bijection check —
     /// exhaustive round trip over every `(segment_id, pred, max)`
     /// triple within the spec's `0..MAX_SEGMENTS + 1 = 0..9` range.
@@ -51709,6 +52197,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.9 encoder-side `neg_interleave` bijection check from the
     /// opposite direction — every `(diff, pred, max)` triple round
     /// trips through `neg_interleave( neg_deinterleave( d, p, m ), p,
@@ -51731,6 +52221,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.9 `neg_interleave` matches the worked-example tables from
     /// `decode_segment_id_neg_deinterleave_{upward,downward}_branch`.
     /// Forward maps `pred = 2, max = 8`: diff 0..7 ⇒ sid 2,3,1,4,0,5,6,7.
@@ -51748,6 +52239,7 @@ mod tests {
         assert_eq!(neg_interleave(7, 2, 8), 7);
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.9 `neg_interleave` matches the worked-example tables
     /// from `decode_segment_id_neg_deinterleave_downward_branch`.
     /// Forward maps `pred = 5, max = 8`: diff 0..7 ⇒ sid 5,6,4,7,3,2,1,0.
@@ -51765,6 +52257,7 @@ mod tests {
         assert_eq!(neg_interleave(0, 5, 8), 7);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 ctx-0 selection at the frame origin (`AvailU =
     /// AvailL = false`). Verify by rigging `segment_id_cdf[0]` to
     /// fire symbol 1 and the other two ctx rows to fire symbol 0;
@@ -51792,6 +52285,7 @@ mod tests {
         assert_eq!(sid, 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.9 ctx-2 selection: three matching neighbours `prevUL ==
     /// prevU == prevL`. Stamp two prior BLOCK_8X8 leaves at (0, 0)
     /// and (0, 2) with sid = 4; then a third BLOCK_8X8 leaf at
@@ -51853,6 +52347,7 @@ mod tests {
         assert_eq!(sid, 4, "ctx-2 selected and pred = 4 ⇒ sid = 4");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.5 grid-fill clips at the frame's bottom-right edge.
     /// Place a BLOCK_16X16 leaf (`bw4 = bh4 = 4`) at `(2, 2)` of a
     /// 4×4 frame: only the in-grid 2×2 quadrant should be stamped.
@@ -51888,6 +52383,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[3 * 4], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// Three-way out-of-range guard: `mi_row` past extent, `mi_col`
     /// past extent, `sub_size == BLOCK_SIZES`, plus the new
     /// `last_active_seg_id >= MAX_SEGMENTS` precondition.
@@ -51927,6 +52423,7 @@ mod tests {
     // §5.11.8 intra_segment_id — round-160 dispatcher around r159
     // decode_segment_id + §6.8.2 Lossless lookup.
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 `!segmentation_enabled` branch: no `S()` read, the
     /// grid is stamped to `0`, and `Lossless` comes from
     /// `lossless_array[0]`. The bitstream is `0xFF` to make any
@@ -51979,6 +52476,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[2], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 `!segmentation_enabled` branch reports `Lossless =
     /// false` when the segment-0 slot of the lossless table is false
     /// (e.g. a frame with `base_q_idx != 0` or a non-zero `DeltaQ?Dc`
@@ -52015,6 +52513,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 `segmentation_enabled = true, skip = 1` arm — pred =
     /// 0 at the frame origin (all neighbours unavailable) ⇒
     /// segment_id = pred = 0; the §5.11.9 skip-short-circuit fires
@@ -52063,6 +52562,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 `segmentation_enabled = true, skip = 0` arm — descends
     /// into `decode_segment_id`'s non-skip branch, which reads `diff
     /// S()` and resolves `segment_id = neg_deinterleave(diff, pred,
@@ -52111,6 +52611,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 segmentation-enabled non-skip arm Lossless lookup is
     /// per-segment, not frame-wide. Rig `diff = 5` on every ctx ⇒
     /// `segment_id = 5`; `lossless_array[5] = false` ⇒ `Lossless =
@@ -52150,6 +52651,7 @@ mod tests {
         assert!(!lossless, "LosslessArray indexes by segment_id, not by 0",);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 grid-fill on the `!segmentation_enabled` branch clips
     /// at the frame's bottom-right edge. A BLOCK_16X16 at (2, 2) in a
     /// 4×4 frame has bh4 = bw4 = 4; only the in-grid 2×2 quadrant
@@ -52195,6 +52697,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.8 range guards fire on the `!segmentation_enabled`
     /// branch too: out-of-range `sub_size`, `mi_row` / `mi_col` past
     /// the frame's mi extent, and `last_active_seg_id >=
@@ -52290,6 +52793,8 @@ mod tests {
     // §5.11.7 `decode_intra_frame_mode_info_prefix` dispatcher tests
     // ------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.7 baseline: segmentation disabled + CDEF allowed but
     /// `cdef_bits = 0` + `read_deltas = false` + `delta_lf_present =
     /// false`. None of the composed reads consumes a bit (skip uses
@@ -52378,6 +52883,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 `SegIdPreSkip = true` arm: `intra_segment_id` is
     /// called BEFORE `read_skip` with `skip = 0` (the §5.11.7 line-1
     /// init). With segmentation enabled the §5.11.9 non-skip path
@@ -52455,6 +52961,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 `SegIdPreSkip = false` arm: `read_skip` fires first,
     /// then `intra_segment_id` with the just-decoded `skip`. When
     /// `skip = 1` the §5.11.9 skip-short-circuit fires
@@ -52514,6 +53021,7 @@ mod tests {
         assert!(prefix.lossless, "lossless_array[0] = true");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 with SEG_LVL_SKIP active on the block's segment:
     /// `read_skip` short-circuits to `skip = 1` without reading any
     /// bit (the §5.11.11 outer arm). r426: the arm derives per BLOCK
@@ -52612,6 +53120,7 @@ mod tests {
         assert_eq!(prefix.cdef_idx, -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 prefix returns the §5.11.7 `RefFrame[0..2]` =
     /// `[INTRA_FRAME, NONE]` = `[0, -1]` regardless of path taken.
     #[test]
@@ -52657,6 +53166,7 @@ mod tests {
         assert_eq!(prefix.ref_frame, [0, -1]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 with `read_deltas = true` + `delta_lf_present = true`
     /// drives the delta_qindex and delta_lf reads. Rig the
     /// `delta_q_abs` cdf to force `0` (one `S()` read, no escape, no
@@ -52739,6 +53249,7 @@ mod tests {
         assert!(dec.position() > pos_before, "S() reads advanced position");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 range guards on the dispatcher level fire before any
     /// inner method is called. Checks out-of-range mi_row, mi_col,
     /// sub_size, last_active_seg_id, and cdef_bits.
@@ -52817,6 +53328,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.7 verifies that on the pre-skip arm with
     /// `segmentation_enabled = false` and `seg_skip_active = false`,
     /// the §5.11.8 no-bit path is taken for segment_id, then
@@ -52882,6 +53395,7 @@ mod tests {
     // Round 164 — §5.11.7 `decode_use_intrabc` syntax-element tests.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 fall-through arm: `allow_intrabc = false` ⇒
     /// `use_intrabc = 0` with zero bits consumed. The hostile `0xFF`
     /// buffer must not be touched.
@@ -52916,6 +53430,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 `S()` arm with a rigged CDF forcing symbol 0
     /// (`use_intrabc = 0`): the decoder advances past the S() symbol
     /// and the returned value matches.
@@ -52945,6 +53460,7 @@ mod tests {
         assert_eq!(v, 0, "rigged S() returns 0");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 `S()` arm with a rigged CDF forcing symbol 1
     /// (`use_intrabc = 1`): the returned value matches.
     #[test]
@@ -52973,6 +53489,7 @@ mod tests {
         assert_eq!(v, 1, "rigged S() returns 1");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 caller-bug guards fire before any read: an out-of-range
     /// `sub_size` or anchor past the frame's mi extent yields
     /// `PartitionWalkOutOfRange` without consuming any bit of the
@@ -53007,6 +53524,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 `S()` arm uses the contextless `TileIntrabcCdf` — the
     /// same CDF row is selected regardless of `(mi_row, mi_col)` or
     /// `sub_size`. We verify by rigging `intrabc` to force symbol 1
@@ -53060,6 +53578,7 @@ mod tests {
     // Round 165 — §5.11.7 / §5.11.22 `decode_intra_frame_y_mode` tests.
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "encoder")]
     /// §5.11.5 fresh `YModes[]` grid is filled with `DC_PRED == 0`
     /// (the §3 intra-mode enumeration's ordinal-zero value, which
     /// the §8.3.2 `intra_frame_y_mode` ctx walk's "neighbour
@@ -53079,6 +53598,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Build a rigged `Default_Intra_Frame_Y_Mode_Cdf`-shaped row
     /// (`INTRA_MODES + 1 = 14` entries) that forces the next §8.2.6
     /// `S()` read to return `symbol ∈ 0..INTRA_MODES`. The
@@ -53101,6 +53621,7 @@ mod tests {
         row
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.7 / §5.11.22 caller-bug bounds: `sub_size >=
     /// BLOCK_SIZES`, `mi_row >= MiRows`, `mi_col >= MiCols` all surface
     /// `PartitionWalkOutOfRange` before any bit is read.
@@ -53136,6 +53657,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.7 / §5.11.22 happy path with a rigged CDF forcing
     /// `symbol = 0` (`DC_PRED`): the decoder returns the forced
     /// symbol and writes it into the `YModes[]` grid over the
@@ -53178,6 +53701,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.7 / §5.11.22 happy path with a rigged CDF forcing
     /// `symbol = 12` (`PAETH_PRED`, the largest valid `YMode`): the
     /// decoder returns the forced symbol and stamps it across the
@@ -53226,6 +53751,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx derivation against §5.11.51 `AvailU` / `AvailL`:
     /// the (0,0) top-left block always has both neighbours
     /// unavailable, so `abovemode_ctx = leftmode_ctx =
@@ -53253,6 +53779,7 @@ mod tests {
         assert_eq!(y_mode, 7, "top-left corner block routes through ctx (0, 0)");
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 ctx derivation reads the §5.11.5-stamped `YModes[]`
     /// grid: after a first block at (0,0) stamps `YMode = V_PRED = 1`
     /// across its footprint, the next block at (0, bw4) sees that
@@ -53294,6 +53821,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §8.3.2 `Intra_Mode_Context[]` mapping is applied at ctx
     /// derivation time, not at write time: stamping a `YMode = 4`
     /// (`D203_PRED`) neighbour selects a ctx of `4` per the §8.3.2
@@ -53331,6 +53859,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.7 `decode_use_intrabc` is **stateless** in the §5.11.5
     /// grid sense: unlike `decode_skip` / `decode_skip_mode` /
     /// `decode_is_inter`, the function writes nothing to
@@ -53394,6 +53924,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `!segmentation_enabled` outer branch: `segment_id = 0`
     /// with no bits read; grid stamped over the block footprint; the
     /// `seg_pred_context` arrays stay untouched.
@@ -53450,6 +53981,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[2 * 16], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `!segmentation_update_map` inner branch:
     /// `segment_id = predictedSegmentId` with no bits read; grid
     /// stamped over the footprint; the `seg_pred_context` arrays stay
@@ -53504,6 +54036,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[2 * 16], -1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `if ( preSkip && !SegIdPreSkip ) { segment_id = 0;
     /// return }` early-exit: the pre-skip caller sees `segment_id = 0`
     /// with no bits read; context arrays untouched; grid stamped to 0.
@@ -53555,6 +54088,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[17], 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `if ( !preSkip ) if ( skip ) { seg_id_predicted = 0;
     /// stamp arrays; read_segment_id(); return }`: post-skip arm with
     /// `skip = 1`. `seg_id_predicted = 0` so the context arrays are
@@ -53620,6 +54154,7 @@ mod tests {
         assert_eq!(walker.left_seg_pred_context()[2], 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `temporal_update == 1, seg_id_predicted == 1` arm:
     /// reads one `S()` against the rigged binary cdf forcing the `1`
     /// symbol, then adopts `predictedSegmentId` with no further read.
@@ -53684,6 +54219,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[17], 6);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `temporal_update == 1, seg_id_predicted == 0` arm:
     /// reads the binary `S()` returning 0, then descends into
     /// `read_segment_id()` (the §5.11.9 path). Context arrays stamped
@@ -53768,6 +54304,7 @@ mod tests {
         assert_eq!(walker.segment_ids()[0], sid as i32);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 `temporal_update == 0` fall-through: straight
     /// `read_segment_id()` call; context arrays untouched per spec
     /// (the writes happen only on the two arms above).
@@ -53826,6 +54363,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.19 § range guards fire on all arms (out-of-range
     /// `sub_size`, `mi_row` / `mi_col`, `last_active_seg_id`, and the
     /// `predicted_segment_id > last_active_seg_id` invariant) without
@@ -54139,6 +54677,7 @@ mod tests {
         assert!(get_segment_id(&prev_long, 2, 2, 2, 2, 0, 0, BLOCK_4X4).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// The return value composes with the §5.11.19 caller axis: a
     /// `get_segment_id` value of `0` fed into
     /// `decode_inter_segment_id` on the `!segmentation_update_map`
@@ -54196,6 +54735,7 @@ mod tests {
     // §5.11.22 decode_intra_block_mode_info — direct-call coverage (r169).
     // ===================================================================
 
+    #[cfg(feature = "decoder")]
     /// Build a `BLOCK_SIZES`-wide rigged CDF that forces an `S()` read
     /// against a row of width `WIDTH` to return `symbol`.
     fn rigged_row<const N: usize>(symbol: u8) -> [u16; N] {
@@ -54209,6 +54749,7 @@ mod tests {
         row
     }
 
+    #[cfg(feature = "decoder")]
     /// Helper: build a §5.11.22-ready walker + cdfs + a 32-byte
     /// zero-buffer SymbolDecoder.
     fn intra_block_mode_info_fixture() -> (PartitionWalker, TileCdfContext, [u8; 32]) {
@@ -54224,6 +54765,7 @@ mod tests {
         (walker, cdfs, bytes)
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.22 caller-bug guards: out-of-range `sub_size` / `mi_row` /
     /// `mi_col` surface `PartitionWalkOutOfRange` before any bit is
     /// read.
@@ -54272,6 +54814,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.22 happy path: rig every CDF the §5.11.22 body might read
     /// against to force `y_mode = 0 = DC_PRED` (non-directional ⇒ no
     /// angle-delta-y read), `uv_mode = 0 = DC_PRED` (also
@@ -54343,6 +54887,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.22 HasChroma == false short-circuit: uv_mode /
     /// cfl_alpha_* / angle_delta_uv all stay `None`. Useful for
     /// monochrome streams where the §5.11.5 `HasChroma = NumPlanes > 1`
@@ -54392,6 +54937,7 @@ mod tests {
         assert_eq!(info.use_filter_intra, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.42 angle_delta_y arm structure: a non-directional `YMode`
     /// (e.g. DC_PRED) plus a `MiSize >= BLOCK_8X8` block must
     /// short-circuit to `AngleDeltaY = 0` without an `S()` read; the
@@ -54425,6 +54971,7 @@ mod tests {
         assert_eq!(info.angle_delta_y, 0, "DC_PRED → §5.11.42 short-circuit");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.42 angle_delta_y small-block short-circuit: `MiSize <
     /// BLOCK_8X8` also forces `AngleDeltaY = 0` regardless of `YMode`.
     /// BLOCK_4X4 is the smallest size and exercises the
@@ -54451,6 +54998,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 outer-gate short-circuit: with
     /// `allow_screen_content_tools = false`, the palette path is not
     /// reached regardless of `YMode == DC_PRED`. `has_palette_*` stay
@@ -54487,6 +55035,7 @@ mod tests {
         assert_eq!(info.palette_size_uv, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 outer-gate block-size short-circuit: a non-DC y_mode
     /// must also bypass the palette path even when
     /// `allow_screen_content_tools = true`. (The §5.11.46 luma arm
@@ -54522,6 +55071,7 @@ mod tests {
         assert_eq!(info.has_palette_y, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.24 outer-gate short-circuit: `enable_filter_intra =
     /// false` skips the entire §5.11.24 read regardless of `YMode`.
     #[test]
@@ -54553,6 +55103,7 @@ mod tests {
         assert_eq!(info.filter_intra_mode, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.24 outer-gate Y-mode short-circuit: a non-DC `YMode`
     /// also short-circuits the §5.11.24 read (regardless of
     /// `enable_filter_intra`), since the gate is `YMode == DC_PRED`.
@@ -54586,6 +55137,7 @@ mod tests {
         assert_eq!(info.filter_intra_mode, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.24 outer-gate block-size short-circuit: a block with
     /// `Max(Block_Width, Block_Height) > 32` (BLOCK_64X64 ⇒ 64)
     /// short-circuits the §5.11.24 read.
@@ -54617,6 +55169,7 @@ mod tests {
         assert_eq!(info.use_filter_intra, None);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.22 RefFrame derivation: always `[INTRA_FRAME = 0, NONE
     /// = -1]` regardless of `MiSize` / `HasChroma`.
     #[test]
@@ -54635,6 +55188,8 @@ mod tests {
         assert_eq!(info.ref_frame, [0, -1]);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.22 grid stamping: `YModes[r + y][c + x] = YMode` over the
     /// `bh4 * bw4` footprint, mirroring [`Self::decode_intra_frame_y_mode`].
     #[test]
@@ -54664,6 +55219,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.22 grid stamping with a non-zero `YMode` value (forced
     /// V_PRED): every cell in the `bh4 * bw4` footprint carries the
     /// decoded value, distinguishable from the pre-fill identity (0).
@@ -54753,6 +55310,7 @@ mod tests {
     // longer returned by the conformant code path.
     // ===================================================================
 
+    #[cfg(feature = "decoder")]
     /// Sanity test for the `rigged_row(1)` convention against a 3-wide
     /// (binary) CDF: forcing symbol=1 should decode the first read of
     /// the row to 1.
@@ -54765,6 +55323,7 @@ mod tests {
         assert_eq!(s, 1, "rigged_row(1) on a binary CDF must decode to 1");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.5.2 `bit_depth` caller-bug guard: anything outside {8, 10,
     /// 12} surfaces `PartitionWalkOutOfRange` before any bit is read.
     #[test]
@@ -54813,6 +55372,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §4.7 `Clip1( x )` truth table at 8 / 10 / 12 bits — the helper
     /// the §5.11.46 delta loop calls. Cumulatively-overflowed inputs
     /// clamp to `(1 << BitDepth) - 1`.
@@ -54851,6 +55411,8 @@ mod tests {
         assert_eq!(ceil_log2_av1(1024), 10);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.46 happy-path with `has_palette_y == 0` does not enter
     /// the entry-reads loop; on the conformant path the reader returns
     /// `Ok` with `has_palette_y = Some(0)` and the entry / size fields
@@ -54894,6 +55456,7 @@ mod tests {
         assert_eq!(walker.palette_sizes()[0], 0, "PaletteSizes[0][0][0] = 0");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 Y-plane direct-call: with an empty cache (fresh
     /// walker) and a zero bitstream, `PaletteSizeY = 2` produces
     /// `palette_colors_y[0] = L(BitDepth) = 0` and `palette_colors_y[1]
@@ -54921,6 +55484,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.46 U-plane direct-call: differs from Y by NOT applying
     /// the `++` to the delta and using `range = (1<<BitDepth) -
     /// palette_colors_u[idx]` (no `- 1`). With a fresh walker plus
@@ -54949,6 +55513,7 @@ mod tests {
         assert_eq!(v[1], 0);
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.46 grid stamping via direct-call: stamp a luma palette
     /// into (0, 0) by inserting it directly into the walker's grids,
     /// then verify `get_palette_cache(0, 0, bw4)` returns the entries
@@ -54999,6 +55564,7 @@ mod tests {
         assert_eq!(n_v, 0);
     }
 
+    #[cfg(feature = "encoder")]
     /// §5.11.49 above + left merge with no duplicates: above palette
     /// `[5, 30]` + left palette `[10, 30, 50]` → merged-deduplicated
     /// cache `[5, 10, 30, 50]` (the 30 in both lists appears once).
@@ -55185,6 +55751,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 caller-bug guards: out-of-range arguments surface
     /// `PartitionWalkOutOfRange` before any bit is read.
     #[test]
@@ -55412,6 +55980,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 arm 1: `skip_mode == 1` ⇒ `RefFrame[0..2] = SkipModeFrame[0..2]`
     /// with no `S()` reads. The §5.11.23 reader then short-circuits at
     /// §7.10 with `FindMvStackUnsupported`; the walker `RefFrames[][]`
@@ -55497,6 +56067,8 @@ mod tests {
         assert_eq!(walker.ref_frames()[outside_cell + 1], -1);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 arm 2: `seg_ref_frame_active == 1` (with
     /// `skip_mode == 0`) ⇒ `RefFrame[0] = seg_ref_frame_data, RefFrame[1]
     /// = NONE` per §5.11.25 (no S() in that arm). Post-r173 the
@@ -55572,6 +56144,8 @@ mod tests {
         assert_eq!(walker.ref_frames()[1], -1);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 arm 3: `seg_skip_active || seg_globalmv_active` ⇒
     /// `RefFrame[0] = LAST_FRAME, RefFrame[1] = NONE`, no `S()` reads.
     #[test]
@@ -55687,6 +56261,8 @@ mod tests {
         assert_eq!(walker2.ref_frames()[1], -1);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 arm 4 (default), `!reference_select` ⇒ `comp_mode =
     /// SINGLE_REFERENCE` (no S() for comp_mode), then the
     /// `single_ref_p1` cascade runs. Default CDFs may produce any
@@ -55770,6 +56346,8 @@ mod tests {
         assert_eq!(r1, -1, "RefFrame[1] = NONE on the single-ref arm");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 default arm with `reference_select = true` AND
     /// `Min(bw4, bh4) >= 2`: the `comp_mode` S() read fires.
     /// Whichever arm comp_mode steers into (single vs compound), the
@@ -55844,6 +56422,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r359 §5.11.27 / §5.11.28 / §5.11.29 side-data grid stamp: after
     /// `decode_inter_block_mode_info` returns, the `motion_modes` /
     /// `compound_types` / inter-intra grids must carry the returned
@@ -55953,6 +56533,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.25 default-arm small-block gate: with `reference_select =
     /// true` but `Min(bw4, bh4) < 2` (BLOCK_4X4 has bw4 = bh4 = 1),
     /// the `comp_mode` S() is suppressed and `comp_mode =
@@ -56023,6 +56605,7 @@ mod tests {
         assert!((1..=7).contains(&(r0 as i32)));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.23 isCompound derivation: the §5.11.25 skip_mode arm with
     /// SkipModeFrame = [LAST, NONE] produces RefFrame[1] = NONE ⇒
     /// isCompound = false. With SkipModeFrame = [LAST, ALTREF] →
@@ -56149,6 +56732,8 @@ mod tests {
     // §5.11.23 post-find_mv_stack cascade tests (round 173)
     // ===================================================================
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 1 (`skip_mode == 1`): YMode = NEAREST_NEARESTMV
     /// (no `compound_mode` / `new_mv` / `zero_mv` / `ref_mv` S());
     /// `RefMvIdx = 0` and the drl_mode loops do NOT run because
@@ -56220,6 +56805,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 2 (`seg_skip_active || seg_globalmv_active`):
     /// YMode = GLOBALMV (no S()); single-pred RefFrame = [LAST, NONE]
     /// (read_ref_frames arm 3 with seg_skip_active). `GLOBALMV` is
@@ -56288,6 +56875,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 3 (compound): §5.11.25 skip_mode arm produces
     /// `RefFrame = [LAST, ALTREF]` ⇒ isCompound = true. The cascade
     /// must then take Arm 3 (`compound_mode` S() against
@@ -56377,6 +56966,8 @@ mod tests {
         assert_eq!(walker.ref_frames()[1], 7);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 4 (single-pred): with §5.11.25 forcing the default
     /// arm into single-pred (`reference_select = false`), the cascade
     /// reads `new_mv` S(). Rigging `new_mv` ⇒ symbol 0 forces YMode =
@@ -56459,6 +57050,8 @@ mod tests {
         assert_eq!(walker.ref_frames()[1], -1);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 4 single-pred, `new_mv` ⇒ symbol 1 then `zero_mv`
     /// ⇒ symbol 0 ⇒ YMode = GLOBALMV. The drl_mode loops do NOT run
     /// because GLOBALMV is not NEWMV/NEW_NEWMV/NEARMV/NEAR_NEARMV.
@@ -56534,6 +57127,8 @@ mod tests {
         assert!(dec.position() > pos_before);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 Arm 4 single-pred, `new_mv` ⇒ 1, `zero_mv` ⇒ 1,
     /// `ref_mv` ⇒ 0 ⇒ YMode = NEARESTMV. RefMvIdx loops skipped
     /// (NEARESTMV is not has_nearmv either).
@@ -56609,6 +57204,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 drl_mode short-circuit: `NumMvFound = 0` on a fresh
     /// walker means the `NumMvFound > idx + 1` predicate fails for
     /// every iteration. Confirm by selecting YMode = NEWMV and
@@ -56695,6 +57292,7 @@ mod tests {
         let _ = pos_before;
     }
 
+    #[cfg(feature = "decoder")]
     /// `has_nearmv` helper covers the four NEARMV-bearing Y modes per
     /// §5.11.23 spec (av1-spec p.75): NEARMV / NEAR_NEARMV /
     /// NEAR_NEWMV / NEW_NEARMV. Everything else returns false.
@@ -56715,6 +57313,8 @@ mod tests {
         assert!(!has_nearmv(MODE_NEWMV));
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 caller-bug guards remain in place when the new r173
     /// args are passed: out-of-range `gm_params` array (we accept any
     /// shape here — no validation), but the existing `sub_size`,
@@ -56774,6 +57374,8 @@ mod tests {
         assert_eq!(r, Err(crate::Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 r205: `use_ref_frame_mvs == true` with an
     /// all-`MFMV_INVALID` motion-field grid runs the §7.10.2 driver
     /// (including §7.10.2.5 temporal scan + §7.10.2.6 temporal
@@ -56845,6 +57447,7 @@ mod tests {
     // read_mv_component tests (round 174)
     // ===================================================================
 
+    #[cfg(feature = "decoder")]
     /// Test helper: build a `CDF_LEN`-entry CDF row that forces
     /// [`crate::symbol_decoder::SymbolDecoder::read_symbol`] to return
     /// `target_sym`. Convention: `cdf[i] = 1` for `i < target_sym`
@@ -56910,6 +57513,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 r174 lift verification: with §5.11.25 forcing the
     /// skip_mode arm + skip_mode_frame = [LAST, ALTREF] (compound) and
     /// YMode = NEAREST_NEARESTMV (§5.11.23 Arm 1), `assign_mv` reads
@@ -56994,6 +57599,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.23 r174: §5.11.23 Arm 2 (seg_globalmv_active) ⇒ YMode =
     /// GLOBALMV ⇒ `assign_mv`'s compMode = GLOBALMV uses GlobalMvs[0]
     /// without reading any MV bits. With identity-GM
@@ -57069,6 +57676,8 @@ mod tests {
         assert_eq!(walker.mvs()[(cell * 2 + 1) * 2 + 1], 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.31 NEWMV + `mv_joint = MV_JOINT_ZERO`: rig the §5.11.23
     /// Arm 4 single-pred cascade to YMode = NEWMV (`new_mv` ⇒ 0), then
     /// rig `mv_joint` ⇒ symbol 0 (MV_JOINT_ZERO). With diffMv = [0, 0]
@@ -57176,6 +57785,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.31 cascade structural smoke: when the §5.11.23 dispatch
     /// reaches the inter cascade and the §5.11.31 assign_mv body
     /// fires, the resulting Mv values are constrained by the
@@ -57262,6 +57873,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.32 `read_mv_component` direct exercise — all five reads
     /// rigged to symbol 0 (sign=0, class=0, class0_bit=0,
     /// class0_fr=0, class0_hp=0 when allow_hp=true). The §8.2.6 cdf
@@ -57320,6 +57932,7 @@ mod tests {
         assert_eq!(r, Ok(1), "all-sym-0 class-0 ladder ⇒ mag = 0 + 1 = 1");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.32 `read_mv_component` direct exercise — same as the
     /// all-zero test but with `allow_high_precision_mv = false`. The
     /// `mv_class0_hp` read is skipped and the §5.11.32 fall-through
@@ -57369,6 +57982,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.32 `read_mv_component` — `mv_sign = 1` negates the
     /// magnitude. Same setup as the all-zero class-0 test but with
     /// `mv_sign` rigged to symbol 1 via `[1, 1<<15, 0]` (which forces
@@ -57428,6 +58042,7 @@ mod tests {
         assert_eq!(r, Ok(-2), "mv_sign = 1 negates mag = 2 to -2");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.32 `read_mv_component` — `force_integer_mv = true`
     /// short-circuits the `mv_class0_fr` read (forces value = 3) and
     /// also the `mv_fr` read for class > 0. Combined with all other
@@ -57482,6 +58097,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.31 assign_mv defensive guard: passing `use_intrabc =
     /// true` through the internal helper surfaces
     /// `PartitionWalkOutOfRange`. The inter dispatcher hard-codes
@@ -57531,6 +58147,7 @@ mod tests {
         ([GM_TYPE_IDENTITY; 8], params)
     }
 
+    #[cfg(feature = "encoder")]
     /// Helper: a sign-bias array (§5.9.20) — all zero (every ref same
     /// direction). The §7.10.2.13 negation arm depends on this.
     fn zero_sign_bias() -> [i32; 8] {
@@ -57698,6 +58315,7 @@ mod tests {
     // §7.10 find_mv_stack tests (round 172)
     // ===================================================================
 
+    #[cfg(feature = "encoder")]
     /// §7.10 driver on an empty walker (no inter neighbours), single
     /// prediction with IDENTITY global motion. Expected outcome:
     /// `NumMvFound == 0`, `NewMvCount == 0`, all global MVs zero,
@@ -57742,6 +58360,7 @@ mod tests {
         assert_eq!(res.global_mvs[0], [0, 0]);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10 driver on an empty walker, compound prediction with
     /// IDENTITY global motion. The §7.10.2.12 extra-search compound
     /// fill emits two global MVs into the stack: `NumMvFound == 2`,
@@ -57788,6 +58407,7 @@ mod tests {
         assert_eq!(res.num_nearest, 0);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10 driver caller-bug guards.
     #[test]
     fn find_mv_stack_caller_bug_guards() {
@@ -57893,6 +58513,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10 r205 temporal-scan opt-in with an all-sentinel
     /// motion-field grid runs to completion. The §7.10.2.6
     /// `candMv[0] == MFMV_INVALID` early-return fires at every
@@ -58062,6 +58683,7 @@ mod tests {
         assert_eq!(pos, None);
     }
 
+    #[cfg(feature = "encoder")]
     /// r205 §7.10.2.6 temporal-sample with a valid centre-cell MV
     /// appends a candidate to the stack. Single-pred, BLOCK_4X4 at
     /// (mi_row=2, mi_col=2): the §7.10.2.6 read site is
@@ -58109,6 +58731,7 @@ mod tests {
         assert_eq!(res.ref_stack_mv[0][0], [40, -32]);
     }
 
+    #[cfg(feature = "encoder")]
     /// r205 §7.10.2.6 temporal-sample compound: both reference
     /// frames' MotionFieldMvs cells must be non-sentinel or the
     /// candidate is dropped. Stamp only `LAST_FRAME` ⇒ the compound
@@ -58154,6 +58777,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2 with a single stamped inter neighbour matching the
     /// block's RefFrame. The §7.10.2.2 scan_row(-1) finds the
     /// neighbour, the §7.10.2.8 search-stack appends it (NumMvFound =
@@ -58215,6 +58839,7 @@ mod tests {
         assert_eq!(res.ref_mv_context, 3);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2 with an inter neighbour to the LEFT. The §7.10.2.3
     /// scan_col(-1) finds it; foundLeftMatch = 1.
     #[test]
@@ -58261,6 +58886,7 @@ mod tests {
         assert_eq!(res.ref_mv_context, 3);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2 with TWO inter neighbours (one above + one left). Both
     /// found ⇒ CloseMatches = 2, NewMvContext / RefMvContext from the
     /// CloseMatches >= 2 arm.
@@ -58309,6 +58935,7 @@ mod tests {
         assert_eq!(res.ref_mv_context, 5);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2 with an inter neighbour whose RefFrame does NOT match
     /// the block's RefFrame: the §7.10.2.7 candidate gate excludes it
     /// from the primary spatial scan (CloseMatches stays 0, numNearest
@@ -58361,6 +58988,7 @@ mod tests {
         assert_eq!(res.ref_stack_mv[0][0], [42, 42]);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2 dedupe: two identical inter neighbours (same MV, same
     /// ref) ⇒ the second match increments the WeightStack rather than
     /// creating a new slot. NumMvFound stays at 1.
@@ -58404,6 +59032,7 @@ mod tests {
         assert_eq!(res.close_matches, 2);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2.12 extra-search on single-pred with one neighbour: the
     /// global-MV tail extension does NOT increment NumMvFound for
     /// single-pred (per the §7.10.2.12 note).
@@ -58498,6 +59127,7 @@ mod tests {
         assert_eq!(MODE_NEW_NEWMV, 25);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.10.2.14 `DrlCtxStack[]` derivation matrix. Tests every
     /// combination of (`w0 >= REF_CAT_LEVEL`, `w1 >= REF_CAT_LEVEL`)
     /// at the (idx, idx+1) boundary.
@@ -58700,6 +59330,7 @@ mod tests {
         assert_eq!(ns, 0);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 1: `skip_mode == 1` short-circuits to SIMPLE with
     /// no S() read.
     #[test]
@@ -58738,6 +59369,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "skip_mode arm reads 0 bits");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 2: `!is_motion_mode_switchable` short-circuits to
     /// SIMPLE with no S() read.
     #[test]
@@ -58776,6 +59408,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 3: `Min(Block_Width, Block_Height) < 8` short-
     /// circuits to SIMPLE with no S() read.
     #[test]
@@ -58815,6 +59448,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 4: GLOBALMV (or GLOBAL_GLOBALMV) + non-TRANSLATION
     /// gm_type for `RefFrame[0]` ⇒ SIMPLE with no S() read (gated by
     /// `!force_integer_mv`).
@@ -58857,6 +59491,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 5a: `isCompound == true` short-circuits to SIMPLE
     /// with no S() read.
     #[test]
@@ -58895,6 +59530,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 Arm 5c: `!has_overlappable_candidates()` short-circuits
     /// to SIMPLE with no S() read. A fresh walker has no overlappable
     /// candidates ⇒ this arm fires for a non-compound, switchable,
@@ -58935,6 +59571,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 post-find_warp_samples Arm A (`use_obmc` S()): with
     /// `force_integer_mv = true` and an overlappable above neighbour,
     /// the `use_obmc` CDF is consulted and adapts.
@@ -59002,6 +59639,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 post-find_warp_samples Arm B (`motion_mode` S()): with
     /// `force_integer_mv = false`, `num_samples > 0`,
     /// `allow_warped_motion = true`, `is_scaled = false`, the
@@ -59057,6 +59695,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.27 post-find_warp_samples Arm A forced by
     /// `is_scaled(RefFrame[0]) = true`. With LAST_FRAME flagged as
     /// scaled, even `force_integer_mv = false` + `num_samples > 0` +
@@ -59111,6 +59750,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end through the §5.11.23 dispatcher: an inter block with
     /// `skip_mode = 1` reaches `read_motion_mode` which short-circuits
     /// to SIMPLE, and the dispatcher returns
@@ -59189,6 +59830,7 @@ mod tests {
         assert!((II_SMOOTH_PRED as usize) + 1 == INTERINTRA_MODES);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate closed via `skip_mode == 1`: no S() bit
     /// read, `interintra == 0`, every per-symbol field `None`.
     #[test]
@@ -59221,6 +59863,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before, "skip_mode closes gate ⇒ 0 bits");
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate closed via `!enable_interintra_compound`:
     /// no S() bit read.
     #[test]
@@ -59250,6 +59893,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate closed via `isCompound == true`: no S() bit
     /// read.
     #[test]
@@ -59279,6 +59923,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate closed via `MiSize < BLOCK_8X8`: no S() bit
     /// read. `BLOCK_4X4 = 0 < BLOCK_8X8 = 3` exercises the gate.
     #[test]
@@ -59301,6 +59946,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate closed via `MiSize > BLOCK_32X32`:
     /// `BLOCK_64X64 = 12 > BLOCK_32X32 = 9` exercises the gate.
     #[test]
@@ -59323,6 +59969,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate open + `interintra` CDF forced to 0:
     /// `interintra` S() fires (one bit consumed), inner arm skipped.
     #[test]
@@ -59363,6 +60010,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate open + interintra forced to 1 + wedge
     /// forced to 0: reads three S() symbols (interintra,
     /// interintra_mode, wedge_interintra), skips wedge_index. All
@@ -59411,6 +60059,7 @@ mod tests {
         assert_eq!(cdfs.wedge_index[BLOCK_16X16], wedge_idx_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 outer gate open + interintra = 1 + wedge_interintra =
     /// 1: drives the inner arm 100 times against fresh decoders and
     /// asserts at least one trial produced `wedge_index = Some(_)`
@@ -59490,6 +60139,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.28 caller-bug — `mi_size >= BLOCK_SIZES` surfaces
     /// `PartitionWalkOutOfRange` via the [`interintra_ctx`] /
     /// [`wedge_inter_intra_cdf`] fallback. This only matters if the
@@ -59524,6 +60174,8 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end through the §5.11.23 dispatcher: with
     /// `enable_interintra_compound = false` the §5.11.28 outer gate is
     /// closed and the returned `DecodedInterBlockModeInfo.interintra`
@@ -59595,6 +60247,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end through the §5.11.23 dispatcher: with
     /// `enable_interintra_compound = true`, the §5.11.28 reader is
     /// reachable from the dispatcher and the `interintra` CDF row
@@ -59865,6 +60519,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `skip_mode` short-circuit: returns
     /// `compound_type = COMPOUND_AVERAGE`, defaults intact, no bits
     /// read.
@@ -59912,6 +60567,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `!isCompound && interintra == 0` else-arm:
     /// `compound_type = COMPOUND_AVERAGE`, no bits read.
     #[test]
@@ -59956,6 +60612,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `!isCompound && interintra == 1 && wedge_interintra == 0`
     /// else-arm: `compound_type = COMPOUND_INTRA`, no bits read.
     #[test]
@@ -59997,6 +60654,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `!isCompound && interintra == 1 && wedge_interintra == 1`
     /// else-arm: `compound_type = COMPOUND_WEDGE`, no bits read here
     /// (the wedge sub-branch S()/L(1) is the §5.11.28 wedge_index, not
@@ -60040,6 +60698,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && !enable_masked_compound &&
     /// !enable_jnt_comp` arm: `comp_group_idx` S() skipped (kept at
     /// pre-set 0), `compound_idx` S() skipped (kept at pre-set 1),
@@ -60085,6 +60744,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && enable_masked_compound &&
     /// comp_group_idx S() ⇒ 0 && !enable_jnt_comp` path: one S()
     /// fires, `compound_type = COMPOUND_AVERAGE`, the
@@ -60142,6 +60802,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && enable_masked_compound &&
     /// comp_group_idx S() ⇒ 1 && n > 0` path: forces the
     /// `compound_type` S() to fire and exercises the
@@ -60209,6 +60870,7 @@ mod tests {
         assert!(dec.position() > pos_before + 1);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && enable_masked_compound &&
     /// comp_group_idx S() ⇒ 1 && n > 0 && compound_type S() ⇒
     /// COMPOUND_DIFFWTD` path: exercises the diffwtd sub-branch
@@ -60265,6 +60927,7 @@ mod tests {
         assert_eq!(cdfs.wedge_index[BLOCK_16X16], wi_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && enable_masked_compound &&
     /// comp_group_idx S() ⇒ 1 && n == 0` path: `BLOCK_4X4`
     /// (`Wedge_Bits[0] = 0`) forces `compound_type = COMPOUND_DIFFWTD`
@@ -60301,6 +60964,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `isCompound && comp_group_idx == 0 && enable_jnt_comp`
     /// path: `compound_idx` S() fires and adapts the CDF row;
     /// `compound_type = compound_idx ? COMPOUND_AVERAGE :
@@ -60350,6 +61014,7 @@ mod tests {
         assert_ne!(cdfs.compound_idx[ctx], ci_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 `compound_idx S() ⇒ 0` outcome: `compound_type =
     /// COMPOUND_DISTANCE`.
     #[test]
@@ -60392,6 +61057,7 @@ mod tests {
         assert_eq!(r.compound_type, COMPOUND_DISTANCE);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 dist_equal seed: when `dist_equal == true`, the
     /// `compound_idx_ctx` lands in `3..=5`. Driving the
     /// `compound_idx` S() against a forced ctx-3 distribution shows
@@ -60442,6 +61108,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.29 caller-bug: `mi_size >= BLOCK_SIZES` on the wedge
     /// sub-branch surfaces `PartitionWalkOutOfRange` via
     /// `wedge_index_cdf` / `compound_type_cdf` fallback. The
@@ -60499,6 +61166,8 @@ mod tests {
         assert_eq!(r.compound_type, COMPOUND_DIFFWTD);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end through the §5.11.23 dispatcher: with
     /// `is_compound = false` (single-pred path forced via
     /// `seg_skip_active = true ⇒ GLOBALMV`), the §5.11.29 readout
@@ -60579,6 +61248,7 @@ mod tests {
     // §5.11.x read_interpolation_filter tests (round 178)
     // ===================================================================
 
+    #[cfg(feature = "encoder")]
     /// §6.8.9 named-ordinal alignment: the four block-level filter
     /// ordinals and the frame-only `SWITCHABLE` sentinel pin their
     /// av1-spec p.161 values. The §5.11.x reader and the §8.3.2 ctx
@@ -60598,6 +61268,7 @@ mod tests {
         assert_eq!(BILINEAR as usize, INTERP_FILTERS);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x non-switchable arm: when `interpolation_filter !=
     /// SWITCHABLE` the reader forces both per-direction slots to the
     /// frame-header value and reads no bits. The walker grid is not
@@ -60643,6 +61314,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x `needs_interp_filter == 0` arm (skip_mode forces it):
     /// even though `interpolation_filter == SWITCHABLE`, the
     /// per-direction fallback fires and forces `EIGHTTAP` with no bits
@@ -60687,6 +61359,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x `needs_interp_filter == 0` arm via the LOCALWARP path:
     /// `motion_mode == WARPED_CAUSAL` also closes the gate per the
     /// av1-spec p.75 first clause. EIGHTTAP fallback with zero bits
@@ -60726,6 +61399,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x `needs_interp_filter == 0` arm via large GLOBALMV with
     /// non-TRANSLATION gm_type: the av1-spec p.75 third clause closes
     /// the gate (because the GLOBALMV path doesn't use translational
@@ -60769,6 +61443,7 @@ mod tests {
         assert_eq!(dec.position(), pos_before);
     }
 
+    #[cfg(feature = "decoder")]
     /// Build a `TileInterpFilterCdf` row that forces the §8.2.6 symbol
     /// decode to yield `target_sym ∈ 0..INTERP_FILTERS`. Convention:
     ///   * `cdf[i] = 0` for `i < target_sym` (max probability ⇒
@@ -60789,6 +61464,7 @@ mod tests {
         out
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x `needs_interp_filter == 1` arm with `enable_dual_filter
     /// == false`: ONE S() fires and slot 1 mirrors slot 0 (no second
     /// read). With a rigged CDF forcing symbol `EIGHTTAP_SMOOTH`, both
@@ -60845,6 +61521,7 @@ mod tests {
         let _ = range_before;
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x `needs_interp_filter == 1` arm with `enable_dual_filter
     /// == true`: TWO S()s fire (one per dir). With the CDF rigged to
     /// force symbol `EIGHTTAP_SHARP` both reads land on the same
@@ -60886,6 +61563,7 @@ mod tests {
         assert_eq!(r.read_from_bitstream, [true, true]);
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.x caller-bug guards: out-of-range `sub_size`,
     /// `interpolation_filter`, or `ref_frame` surface
     /// `PartitionWalkOutOfRange` with zero bits consumed.
@@ -60954,6 +61632,8 @@ mod tests {
         assert_eq!(r, Err(crate::Error::PartitionWalkOutOfRange));
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end §5.11.23 cascade: with `interpolation_filter !=
     /// SWITCHABLE`, the §5.11.x leaf forces both slots to the
     /// frame-header value over the full block footprint. The walker
@@ -61028,6 +61708,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end §5.11.23 cascade: with `interpolation_filter ==
     /// SWITCHABLE` and skip_mode forced ⇒ `needs_interp_filter` returns
     /// 0 ⇒ EIGHTTAP fallback. The cascade reaches the §5.11.x leaf
@@ -61104,6 +61786,7 @@ mod tests {
 
     // ===================== §5.11.39 `coeffs( )` =====================
 
+    #[cfg(feature = "decoder")]
     /// Test helper: build an `N`-entry CDF row (`N - 1` symbols +
     /// counter) that forces a *fresh-state* `read_symbol` to return
     /// `target_sym`. Convention: `cdf[i] = 0` for `i < target_sym` (a
@@ -61136,6 +61819,7 @@ mod tests {
         out
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 line-3 short-circuit: when the `all_zero` S() read returns
     /// `1`, the reader returns `CoefficientsReadout {
     /// all_zero: true, eob: 0, cul_level: 0, dc_category: 0 }` with no
@@ -61185,6 +61869,7 @@ mod tests {
         assert!(quant.iter().all(|&q| q == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 gate-open smoke test: `all_zero` forced to 0 (cascade
     /// fires); the reader runs to completion, producing a non-`all_zero`
     /// readout with `eob` in `1..=segEob = 1..=16`. With `[0u8;
@@ -61257,6 +61942,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 cdf adaptation smoke test: with `all_zero` forced to 0
     /// (a §8.3 adapting CDF), the `txb_skip` row at the consulted
     /// `(txSzCtx, ctx)` cell must have its counter slot incremented
@@ -61308,6 +61994,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 caller-bug guards: each out-of-range argument returns
     /// [`crate::Error::PartitionWalkOutOfRange`] without touching the
     /// decoder state.
@@ -61440,6 +62127,7 @@ mod tests {
         assert!(matches!(r, Err(crate::Error::PartitionWalkOutOfRange)));
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 line-4 `txSzCtx` derivation invariants: for every
     /// square `TX_NxN` (TX_4X4..TX_64X64) both `Tx_Size_Sqr` and
     /// `Tx_Size_Sqr_Up` return the same ordinal `n`, so the shift
@@ -61493,6 +62181,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §5.11.39 line-6 `segEob` derivation cross-check: for `TX_16X64`
     /// the spec hard-codes `segEob = 512`, not the
     /// `min(1024, tx_w * tx_h) = min(1024, 1024) = 1024` it would
@@ -61620,6 +62309,8 @@ mod tests {
         assert_eq!(get_tx_size(0, TX_4X4, BLOCK_4X4, 0, 2), None);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` gate-closed skip arm: `skip == true` short-
     /// circuits the per-TU `coefficients()` invocation. The
     /// dispatcher returns a [`ResidualReadout`] with the per-TU task
@@ -61681,6 +62372,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.35 `BlockDecoded[]` per-TU stamp through `residual()`: a
     /// BLOCK_8X8 / TX_8X8 luma TU at the SB origin stamps the 2×2
     /// (`stepX = stepY = 2`) footprint as decoded. The tail stamp runs
@@ -61742,6 +62435,8 @@ mod tests {
         assert!(walker.block_decoded(0, 0, -1), "left border preserved");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// §5.11.35 stamp at a non-origin superblock-local position: a TU
     /// at `(mi_row, mi_col) = (4, 4)` inside a 64×64 SB stamps SB-local
     /// `(4, 4)` (the `subBlockMiRow / subBlockMiCol = row & 15` mask
@@ -61788,6 +62483,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` gate-open `!skip` arm with `all_zero == 1` forced
     /// on every TU: the dispatcher invokes `coefficients()` per TU
     /// and the §5.11.39 reader short-circuits at the `all_zero` S().
@@ -61851,6 +62548,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` lossless path forces `txSz = TX_4X4` (the §5.11.34
     /// line 12 short-circuit). Verify per-plane task `tx_size = TX_4X4`.
     #[test]
@@ -61895,6 +62594,8 @@ mod tests {
         assert_eq!(r.tasks.len(), 12);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` monochrome (`has_chroma == false`) emits only
     /// plane 0 tasks.
     #[test]
@@ -61933,6 +62634,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` BLOCK_128X128 chunk-grid: `widthChunks = 2`,
     /// `heightChunks = 2`, `miSizeChunk = BLOCK_64X64`. Four chunks
     /// emit per plane.
@@ -61987,6 +62690,8 @@ mod tests {
         assert!(chunk_pairs.contains(&(1, 1)));
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` caller-bug guards.
     #[test]
     fn residual_caller_bug_guards() {
@@ -62133,6 +62838,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `residual()` inter-luma `transform_tree` recursion: BLOCK_8X8
     /// inter + non-lossless, plane 0 routes through the §5.11.36
     /// recursion. With InterTxSizes default (TX_4X4) the recursion
@@ -62186,6 +62893,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r182: `residual()` gate-open `!skip` arm with `txb_skip` rigged
     /// to `0` (the §5.11.39 `all_zero` short-circuit closed); the
     /// reader produces a non-zero `eob` per TU, and the §5.11.34
@@ -62295,6 +63004,7 @@ mod tests {
         assert_eq!(ac_q(12, 200), AC_QLOOKUP[2][200]);
     }
 
+    #[cfg(feature = "encoder")]
     /// `get_qindex` per §7.12.2 — `base_q_idx` fallback when
     /// segmentation off and delta_q off.
     #[test]
@@ -62304,6 +63014,7 @@ mod tests {
         assert_eq!(get_qindex(&q, false, 5), 57);
     }
 
+    #[cfg(feature = "encoder")]
     /// `get_qindex` per §7.12.2 — `delta_q_present` arm.
     #[test]
     fn get_qindex_delta_q_present_path() {
@@ -62316,6 +63027,7 @@ mod tests {
         assert_eq!(get_qindex(&q, false, 0), 120);
     }
 
+    #[cfg(feature = "encoder")]
     /// `get_qindex` per §7.12.2 — segmentation-active path with
     /// `SEG_LVL_ALT_Q` feature.
     #[test]
@@ -62332,6 +63044,7 @@ mod tests {
         assert_eq!(get_qindex(&q, false, 3), 0);
     }
 
+    #[cfg(feature = "encoder")]
     /// `get_dc_quant` / `get_ac_quant` per-plane delta routing per
     /// §7.12.2.
     #[test]
@@ -62377,6 +63090,7 @@ mod tests {
         assert_eq!(dequant_denom(TX_16X8), 1);
     }
 
+    #[cfg(feature = "encoder")]
     /// `dequantize_step1` 4x4 DC-only block per §7.12.3 step-1: with
     /// `Quant[0] = 1` and `quant.base_q_idx = 0`, the §7.12.2 lookup
     /// returns `dc_q(8, 0) = 4`, so `Dequant[0] = 1 * 4 / 1 = 4`.
@@ -62397,6 +63111,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// `dequantize_step1` per-coefficient AC quant + signed product +
     /// `&0xFFFFFF` clip + `dqDenom` divide.
     #[test]
@@ -62417,6 +63132,7 @@ mod tests {
         assert_eq!(dequant[1], expected);
     }
 
+    #[cfg(feature = "encoder")]
     /// `dequantize_step1` `dqDenom = 4` on `TX_64X64` halves the
     /// `Dequant[]` cells (vs `dqDenom = 1` baseline). Drives only the
     /// top-left 32×32 cells per spec `tw / th = Min(32, w/h)`; the
@@ -62436,6 +63152,7 @@ mod tests {
         assert_eq!(dequant.len(), 64 * 64);
     }
 
+    #[cfg(feature = "encoder")]
     /// r487 — the `dqDenom` division as a shift of the magnitude: for
     /// every divisor (1 / 2 / 4) and both signs the result is the
     /// truncating division `sign * ( ( |dq| & 0xFFFFFF ) / dqDenom )`,
@@ -62468,6 +63185,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "encoder")]
     /// `dequantize_step1` clip per §7.12.3 step-1 line f:
     /// `Clip3(-(1<<(7+BitDepth)), (1<<(7+BitDepth))-1, dq2)`.
     /// For 8-bit, bounds are `[-32768, 32767]`.
@@ -62487,6 +63205,7 @@ mod tests {
         assert_eq!(dequant[0], -32768);
     }
 
+    #[cfg(feature = "encoder")]
     /// `dequantize_step1` `seg_qm_level == 15` short-circuits the QM
     /// lookup (the no-QM identity path runs regardless of
     /// `using_qmatrix`).
@@ -62501,6 +63220,7 @@ mod tests {
         assert_eq!(dequant[0], dc_q(8, 50) as i64);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.12.3 step-1b QM-active arm. Level 0 luma DC entry is
     /// `Quantizer_Matrix[0][0][0] = 32`, so
     /// `q2 = Round2( q * 32, 5 ) = (q * 32 + 16) >> 5`. For
@@ -62520,6 +63240,7 @@ mod tests {
         assert_eq!(dequant[0], expected_q2);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.12.3 step-1b QM-active arm: a chroma-plane lookup uses
     /// `plane > 0` to select the chroma-class matrix. Level 0 chroma
     /// 4x4 DC = 35 per spec p.511.
@@ -62538,6 +63259,7 @@ mod tests {
         assert_eq!(dequant_v[0], (dc_q_v * 35 + 16) >> 5);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.12.3 step-1b QM-active arm: `plane_tx_type >= IDTX` falls
     /// through to the identity `q2 = q` branch even when the other
     /// guards (using_qmatrix && seg_qm_level < 15) hold.
@@ -62552,6 +63274,7 @@ mod tests {
         assert_eq!(dequant[0], dc_q(8, 50) as i64);
     }
 
+    #[cfg(feature = "encoder")]
     /// §7.12.3 step-1b QM-active arm on an AC bin. Level 0 luma 4x4
     /// position (0, 1) is 43 per spec p.511, so the AC product uses
     /// the `q * 43` rounded form.
@@ -62587,6 +63310,8 @@ mod tests {
         assert_eq!(TX_TYPE_INTER_INV_SET2.len(), 12);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `transform_type` short-circuits to `DCT_DCT` when
     /// `base_q_idx == 0` AND `segmentation_enabled == false` (the
     /// §5.11.47 spec guard `(segmentation_enabled ? get_qindex(1,
@@ -62618,6 +63343,8 @@ mod tests {
         assert_eq!(pos_before, pos_after, "qindex == 0 ⇒ no bitstream read");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `transform_type` `TX_SET_DCTONLY` short-circuit when
     /// `txSzSqrUp > TX_32X32` (so `get_tx_set` returns
     /// `TX_SET_DCTONLY = 0`).
@@ -62644,6 +63371,8 @@ mod tests {
         assert_eq!(pos_before, pos_after, "TX_SET_DCTONLY ⇒ no bitstream read");
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `transform_type` codes a symbol on `TX_SET_INTRA_1` (TX_8X8
     /// intra, base_q_idx > 0). The default CDFs return symbol 0 from
     /// a zero-filled bitstream which inverts via
@@ -62679,6 +63408,7 @@ mod tests {
         assert_eq!(r.tx_type as usize, IDTX);
     }
 
+    #[cfg(feature = "encoder")]
     /// r286 — `tx_type_to_symbol` (the §5.11.47 encode-side forward
     /// map) is the exact inverse of the read-path `Tx_Type_*_Inv_Set*`
     /// lookup: for every symbol ordinal in every set, mapping the
@@ -62765,6 +63495,8 @@ mod tests {
         assert_eq!(walker.tx_type_at(0, 4), DCT_DCT as u8);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `ResidualContext::neutral` smoke — every field defaults to a
     /// no-op spec value.
     #[test]
@@ -62779,6 +63511,8 @@ mod tests {
         assert_eq!(ctx.uv_mode, 0);
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// End-to-end smoke for the §7.12.3 step-1 + §7.13 inverse
     /// transform pipeline on a 4×4 DC-only intra-luma block.
     ///
@@ -62841,6 +63575,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// `ResidualReadout` `Clone` / `Debug` / `Eq` derive smoke.
     #[test]
     fn residual_readout_clone_debug_smoke() {
@@ -62873,6 +63608,7 @@ mod tests {
     // r185 — §7.12.3 step-3 frame-buffer merge tests.
     // ============================================================
 
+    #[cfg(feature = "decoder")]
     /// `curr_frame()` / `curr_frame_dims()` are `None` on a freshly
     /// constructed walker — the per-plane buffers are allocated
     /// lazily on the first §7.12.3 step-3 merge call.
@@ -62894,6 +63630,7 @@ mod tests {
         assert!(walker.curr_frame_dims(3).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// `ensure_curr_frame_plane` sizes the luma buffer at `MiRows *
     /// MI_SIZE × MiCols * MI_SIZE` with a zero fill. Chroma buffer
     /// dimensions follow `>> sub_y` / `>> sub_x` per §5.11.34 line
@@ -62921,6 +63658,7 @@ mod tests {
         assert!(chroma_u.iter().all(|&s| s == 0));
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.12.3 step-3 merge with `PlaneTxType = DCT_DCT` (no flip):
     /// every `Residual[i][j]` lands at `CurrFrame[plane][start_y +
     /// i][start_x + j]` post-`Clip1`. Identity sample mapping; the
@@ -62971,6 +63709,7 @@ mod tests {
     // r342 — §7.11.2.1 intra prediction into CurrFrame tests.
     // ============================================================
 
+    #[cfg(feature = "decoder")]
     /// `predict_intra_into_curr_frame` with `DC_PRED` and no
     /// neighbours (`haveAbove == haveLeft == 0`) writes the §7.11.2.5
     /// no-neighbour DC default `1 << (BitDepth - 1) = 128` across the
@@ -63000,6 +63739,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `V_PRED` copies the reconstructed above row down every column.
     /// Seed the row above the TU (`start_y == 4`) with a ramp, then
     /// predict the 4×4 TU at `(start_x = 0, start_y = 4)` and assert
@@ -63038,6 +63778,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `H_PRED` copies the reconstructed left column across every row.
     /// Seed the column left of the TU (`start_x == 4`) with a ramp,
     /// predict the 4×4 TU at `(start_x = 4, start_y = 0)`, assert each
@@ -63074,6 +63815,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r417 — the buffer-parameterised §7.11.2 variant
     /// ([`PartitionWalker::predict_intra_into_u16_plane`]) is
     /// sample-exact against the walker's own
@@ -63157,6 +63900,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Prediction-then-residual composition realises the §5.11.35
     /// `reconstruct()` body: the §7.11.2.1 prediction writes the DC
     /// base into CurrFrame, then the §7.12.3 step-3 merge adds the
@@ -63184,6 +63928,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// The inter / non-intra gate: `predict_intra_into_curr_frame`
     /// returns without allocating a buffer for an out-of-range
     /// `mode >= INTRA_MODES` (e.g. the `UV_CFL_PRED` sentinel before
@@ -63218,6 +63963,7 @@ mod tests {
         assert!(walker.curr_frame(0).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// Neighbour propagation: a second TU's prediction reads the
     /// already-reconstructed samples of the first. Reconstruct a 4×4
     /// DC_PRED TU at the origin with a `+50` residual (→ 178 = 128 +
@@ -63257,6 +64003,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.2.8 `get_filter_type( plane )` — returns 1 iff the block
     /// immediately above OR to the left uses a smooth intra mode. Stamp
     /// `SMOOTH_PRED` into the above-neighbour `YModes[]` (luma) /
@@ -63340,6 +64087,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.2.4 step-4 directional pre-pass — wiring check. A `D45_PRED`
     /// 16×16 luma TU with a non-flat reconstructed above row produces a
     /// **different** prediction when `enable_intra_edge_filter` is on
@@ -63417,6 +64165,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.2.4 step-4 directional pre-pass — upsample-path wiring
     /// check. A `D67_PRED` 4×4 luma TU (`pAngle = 67`, `w + h = 8`)
     /// selects the §7.11.2.10 above-edge upsample (`|pAngle - 90| = 23 ∈
@@ -63481,6 +64230,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// `Clip1` envelope at 8-bit (av1-spec §3 / line 16339): a
     /// residual that drives the sum past `(1 << BitDepth) - 1 = 255`
     /// clips to 255; a sum below `0` clips to `0`. The merge is
@@ -63514,6 +64264,7 @@ mod tests {
         assert_eq!(buf[1], 0, "100 + (-150) = -50 clipped to 0");
     }
 
+    #[cfg(feature = "decoder")]
     /// `Clip1` envelope at 10-bit: the upper bound becomes `(1 << 10)
     /// - 1 = 1023`. Pre-stamp 800, merge +500 → 1300 clips to 1023.
     #[test]
@@ -63534,6 +64285,7 @@ mod tests {
         assert_eq!(buf[0], 1023, "800 + 500 = 1300 clipped to 1023 (10-bit)");
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.12.3 step-3 `flipUD = 1` derivation (av1-spec lines
     /// 16292-16293): `PlaneTxType ∈ { FLIPADST_DCT, FLIPADST_ADST,
     /// V_FLIPADST, FLIPADST_FLIPADST }`. Verify by merging a 4×4
@@ -63574,6 +64326,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.12.3 step-3 `flipLR = 1` derivation (av1-spec lines
     /// 16295-16296): `PlaneTxType ∈ { DCT_FLIPADST, ADST_FLIPADST,
     /// H_FLIPADST, FLIPADST_FLIPADST }`. Verify the H_FLIPADST path
@@ -63610,6 +64363,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.12.3 step-3 `FLIPADST_FLIPADST` ⇒ both `flipUD` and
     /// `flipLR` fire. Dst cell at row r, col c reads src cell at row
     /// `h - r - 1`, col `w - c - 1`. With a 4x4 residual whose row-
@@ -63642,6 +64396,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `start_x` / `start_y` offsets place the merge at an arbitrary
     /// top-left within the per-plane buffer. The merge for a 4×4 TU
     /// at `(start_y = 4, start_x = 8)` writes the top-left at row 4,
@@ -63673,6 +64428,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Multiple consecutive merges accumulate (additive — §7.12.3
     /// step-3's `CurrFrame[..] = Clip1(CurrFrame[..] + Residual[..])`
     /// reads the pre-write cell value and adds). Two `+3` merges at
@@ -63697,6 +64453,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// Out-of-buffer overhang (start_x + w > cols) is clipped
     /// silently; the in-buffer slice is still merged. Position a 4×4
     /// TU at start_x = 14 in a 16-wide luma buffer — cells with
@@ -63723,6 +64480,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `curr_frame_step3_merge` returns silently on `plane >= 3` —
     /// defensive caller-bug guard. The luma buffer stays
     /// unallocated, no panic.
@@ -63742,6 +64500,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// `curr_frame_step3_merge` returns silently on a wrong-sized
     /// residual buffer — defensive caller-bug guard.
     #[test]
@@ -63759,6 +64518,7 @@ mod tests {
         assert!(walker.curr_frame(0).is_none());
     }
 
+    #[cfg(feature = "decoder")]
     /// Chroma plane allocation uses subsampled dimensions. A 4×4
     /// chroma TU on a 4:2:0 stream with luma `MiRows * MI_SIZE = 16`
     /// sees `curr_frame_dims(1) = (8, 8)`.
@@ -63791,6 +64551,8 @@ mod tests {
         assert!(walker.curr_frame(2).is_none());
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// `ResidualTuTask` `plane_tx_type` field is back-filled from the
     /// §5.11.40 `compute_tx_type` derivation on the `!skip` arm.
     /// Drive the §5.11.5 walker's reachable path (all-zero CDFs ⇒
@@ -63860,6 +64622,8 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// Skip-arm `ResidualTuTask` carries the DCT_DCT placeholder for
     /// `plane_tx_type` — the §5.11.34 `if ( !skip )` gate short-
     /// circuits the §5.11.40 derivation. The §5.11.35 `if ( !is_inter )`
@@ -64507,6 +65271,7 @@ mod tests {
         assert_eq!(w3.above_dc_context()[3], 2, "above retained");
     }
 
+    #[cfg(feature = "decoder")]
     /// r303 §5.11.33 inter-intra end-to-end: the walker bridge
     /// [`PartitionWalker::reconstruct_inter_intra_into_curr_frame`]
     /// must drive the §7.11.3.14 blend against the walker's own tracked
@@ -64516,9 +65281,11 @@ mod tests {
     /// inline, not just surfacing the `is_inter_intra` verdict.
     #[test]
     fn r303_walker_reconstructs_inter_intra_block_pixels() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, II_H_PRED};
         use crate::{
-            InterIntraLeaf, InterIntraModeInfo, PlaneRefSpec, RefFrameStoreEntry,
+            InterIntraLeaf, InterIntraModeInfo, RefFrameStoreEntry,
             reconstruct_inter_block_interintra,
         };
 
@@ -64667,13 +65434,16 @@ mod tests {
         assert_ne!(got, seed, "the inter-intra blend must modify CurrFrame");
     }
 
+    #[cfg(feature = "decoder")]
     /// r303 bridge guards: empty `plane_refs`, an out-of-range plane,
     /// and a plane whose `curr_frame` buffer has not been allocated
     /// (intra half not yet written) are all caller bugs.
     #[test]
     fn r303_walker_inter_intra_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, II_H_PRED};
-        use crate::{InterIntraLeaf, InterIntraModeInfo, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{InterIntraLeaf, InterIntraModeInfo, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -64774,6 +65544,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r304 §7.11.3.1 single-ref end-to-end: the walker bridge
     /// [`PartitionWalker::reconstruct_inter_block_into_curr_frame`] must
     /// drive the single-reference translational final stitch
@@ -64786,8 +65557,10 @@ mod tests {
     /// intra-half prerequisite).
     #[test]
     fn r304_walker_reconstructs_single_ref_inter_block_pixels() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block};
+        use crate::{InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block};
 
         // §7.11.3.3 reference frame (one plane, 16×16) — caller-owned
         // decoder state the parser doesn't track.
@@ -64897,6 +65670,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r346 §5.11.33 **frame-scope** single-ref end-to-end: after the
     /// §5.11 syntax walk has stamped the walker's `IsInters[]` /
     /// `RefFrames[]` / `Mvs[]` / `InterpFilters[]` / `MiSizes[]` grids for
@@ -64910,8 +65685,10 @@ mod tests {
     /// reconstructs the inter frame from those grids + a reference store.
     #[test]
     fn r346_walker_reconstructs_inter_frame_from_grids() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block};
+        use crate::{InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block};
 
         // §7.11.3.3 reference frame (one plane, 16×16).
         let ref_w: usize = 16;
@@ -65042,6 +65819,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "encoder")]
     /// r412 — [`PartitionWalker::snapshot_encoder_stamp_rect`] /
     /// [`PartitionWalker::restore_encoder_stamp_rect`] must round-trip
     /// every grid [`PartitionWalker::stamp_encoder_block_syntax`]
@@ -65239,6 +66017,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r346 §5.11.33 frame-scope **multi-leaf, sub-pel** single-ref
     /// reconstruction: a 4×2 mi frame (16×8 luma) split into two
     /// side-by-side BLOCK_8X8 inter leaves carrying **different non-zero**
@@ -65252,8 +66032,10 @@ mod tests {
     /// single shared block) through the real sub-pel interpolation kernel.
     #[test]
     fn r346_walker_reconstructs_multi_leaf_subpel_inter_frame() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block};
+        use crate::{InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block};
 
         // Reference frame large enough for both leaves' sub-pel taps.
         let ref_w: usize = 24;
@@ -65398,6 +66180,8 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r378 §5.11.33 frame-scope **OBMC** dispatch through the walker
     /// bridge: a 4×4 mi frame (16×16 luma) with an 8×8 `motion_mode ==
     /// OBMC` leaf at mi (2,2) plus inter neighbours above (mi 0,2) and left
@@ -65409,8 +66193,10 @@ mod tests {
     /// the three non-OBMC leaves stay byte-identical.
     #[test]
     fn r378_walker_reconstructs_obmc_inter_frame() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
+        use crate::RefFrameStoreEntry;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{PlaneRefSpec, RefFrameStoreEntry};
 
         let ref_w: usize = 32;
         let ref_h: usize = 32;
@@ -65530,14 +66316,18 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
+    #[cfg(feature = "encoder")]
     /// r346 frame bridge guards: an empty `plane_refs`, an out-of-range
     /// plane, and an inter leaf whose `RefFrame[0]` is `INTRA_FRAME`
     /// (rejected downstream by [`crate::reconstruct_inter_block`]) are all
     /// caller bugs surfaced as [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r346_walker_inter_frame_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
+        use crate::RefFrameStoreEntry;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{PlaneRefSpec, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -65629,14 +66419,17 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r304 single-ref bridge guards: an out-of-range plane, a negative
     /// origin, and an `INTRA_FRAME` `RefFrame[0]` (rejected by
     /// [`crate::reconstruct_inter_block`]) are all caller bugs surfaced
     /// as [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r304_walker_single_ref_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{InterModeInfo, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -65737,6 +66530,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r338 §7.11.3.1 WARP end-to-end: the walker bridge
     /// [`PartitionWalker::reconstruct_inter_block_warp_into_curr_frame`]
     /// drives a `motion_mode == WARPED_CAUSAL` LOCALWARP block into its
@@ -65746,10 +66540,12 @@ mod tests {
     /// actually fired).
     #[test]
     fn r338_walker_reconstructs_warped_causal_block_pixels() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
         use crate::{
-            InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, WarpDriverParams,
-            reconstruct_inter_block, reconstruct_inter_block_warp,
+            InterModeInfo, RefFrameStoreEntry, WarpDriverParams, reconstruct_inter_block,
+            reconstruct_inter_block_warp,
         };
 
         // High-frequency reference so a sub-pel warp shift diverges from
@@ -65889,13 +66685,16 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r338 walker warp-bridge guards: an out-of-range plane and a
     /// negative origin are caller bugs surfaced as
     /// [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r338_walker_warp_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, WarpDriverParams};
+        use crate::{InterModeInfo, RefFrameStoreEntry, WarpDriverParams};
 
         let refp = vec![3u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -65984,6 +66783,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r355 §7.11.3.1 OBMC end-to-end: the walker bridge
     /// [`PartitionWalker::reconstruct_inter_block_obmc_into_curr_frame`]
     /// drives a `motion_mode == OBMC` block into its own allocated
@@ -65994,9 +66794,11 @@ mod tests {
     /// overlap blend actually fired).
     #[test]
     fn r355_walker_reconstructs_obmc_block_pixels() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, ObmcNeighbour, ObmcParams, PredictInterRef};
         use crate::{
-            InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block,
+            InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block,
             reconstruct_inter_block_obmc,
         };
 
@@ -66178,13 +66980,16 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r355 walker OBMC-bridge guards: an out-of-range plane and a
     /// negative origin are caller bugs surfaced as
     /// [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r355_walker_obmc_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, ObmcParams};
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{InterModeInfo, RefFrameStoreEntry};
 
         let refp = vec![3u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -66278,6 +67083,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r355 §7.11.3.9 **left-pass** OBMC through the walker bridge: a
     /// qualifying left-column neighbour with a distinct MV exercises the
     /// `mask[j]` (column) blend axis (vs the above-pass `mask[i]` row
@@ -66286,9 +67092,11 @@ mod tests {
     /// the translational SIMPLE fallback.
     #[test]
     fn r355_walker_obmc_left_pass_bridge() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, ObmcNeighbour, ObmcParams, PredictInterRef};
         use crate::{
-            InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block,
+            InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block,
             reconstruct_inter_block_obmc,
         };
 
@@ -66451,6 +67259,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r355 §7.11.3.9 OBMC bridge on a **4:2:0 chroma** plane: the bridge
     /// drives a `motion_mode == OBMC` chroma block (subsampling 1/1)
     /// through the per-plane §7.11.3.3 ref resolution + §7.11.3.9 walk,
@@ -66458,10 +67267,10 @@ mod tests {
     /// (half-extent) chroma `CurrFrame[1]` buffer.
     #[test]
     fn r355_walker_obmc_chroma_plane_bridge() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{EIGHTTAP, ObmcNeighbour, ObmcParams, PredictInterRef};
-        use crate::{
-            InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, reconstruct_inter_block_obmc,
-        };
+        use crate::{InterModeInfo, RefFrameStoreEntry, reconstruct_inter_block_obmc};
 
         // Chroma reference plane (already subsampled — the bundle carries
         // the chroma-plane samples directly).
@@ -66602,6 +67411,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r305 §7.11.3.1 compound end-to-end: the walker bridge
     /// [`PartitionWalker::reconstruct_inter_block_compound_into_curr_frame`]
     /// must drive the two-reference `COMPOUND_AVERAGE` step-14 combine
@@ -66614,11 +67424,13 @@ mod tests {
     /// intra-half prerequisite).
     #[test]
     fn r305_walker_reconstructs_compound_average_inter_block_pixels() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{
             CompoundInterModeInfo, CompoundOrderHintContext, EIGHTTAP,
             reconstruct_inter_block_compound,
         };
-        use crate::{COMPOUND_AVERAGE, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{COMPOUND_AVERAGE, RefFrameStoreEntry};
 
         // Two §7.11.3.3 reference frames (one plane each, 16×16) with
         // distinct content so the two predictions genuinely differ.
@@ -66744,14 +67556,17 @@ mod tests {
         assert!(got.iter().any(|&s| s != 0), "compound MC must write pixels");
     }
 
+    #[cfg(feature = "decoder")]
     /// r305 compound bridge guards: an out-of-range plane, a negative
     /// origin, and an `INTRA_FRAME` `RefFrame[1]` (rejected by
     /// [`crate::inter_pred::reconstruct_inter_block_compound`]) are all
     /// caller bugs surfaced as [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r305_walker_compound_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{CompoundInterModeInfo, CompoundOrderHintContext, EIGHTTAP};
-        use crate::{COMPOUND_AVERAGE, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{COMPOUND_AVERAGE, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -66872,6 +67687,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r306 multi-plane compound bridge: a `COMPOUND_DIFFWTD` block driven
     /// through
     /// [`PartitionWalker::reconstruct_inter_block_compound_multiplane_into_curr_frame`]
@@ -66884,13 +67700,13 @@ mod tests {
     /// shared mask, so it is the discriminating case.
     #[test]
     fn r306_walker_reconstructs_diffwtd_compound_block_multiplane() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{
             CompoundInterModeInfo, CompoundOrderHintContext, EIGHTTAP,
             reconstruct_inter_block_compound,
         };
-        use crate::{
-            COMPOUND_DIFFWTD, PlaneRefSpec, RefFrameStoreEntry, block_height, block_width,
-        };
+        use crate::{COMPOUND_DIFFWTD, RefFrameStoreEntry, block_height, block_width};
 
         // 4:2:0 reference planes: luma 16×16, chroma 8×8. Two distinct
         // references per plane so the DIFFWTD mask is non-degenerate.
@@ -67139,14 +67955,17 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r306 multi-plane compound bridge guards: an invalid `num_planes`,
     /// an out-of-range `mi_size`, a too-short `plane_specs` slice, and an
     /// `INTRA_FRAME` `RefFrame[1]` (rejected per-plane by the driver) are
     /// all surfaced as [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r306_walker_compound_multiplane_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::{CompoundInterModeInfo, CompoundOrderHintContext, EIGHTTAP};
-        use crate::{COMPOUND_AVERAGE, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{COMPOUND_AVERAGE, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -67287,6 +68106,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// r307 multi-plane single-ref bridge: a plain single-reference block
     /// driven through
     /// [`PartitionWalker::reconstruct_inter_block_multiplane_into_curr_frame`]
@@ -67296,8 +68116,10 @@ mod tests {
     /// (`subX/subY`, `baseX/baseY`, `predW/predH`).
     #[test]
     fn r307_walker_reconstructs_single_ref_block_multiplane() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry, block_height, block_width};
+        use crate::{InterModeInfo, RefFrameStoreEntry, block_height, block_width};
 
         // 4:2:0 reference planes: luma 16×16, chroma 8×8.
         let build_plane = |w: usize, h: usize, a: usize, b: usize, c: usize| -> Vec<u16> {
@@ -67491,14 +68313,17 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "decoder")]
     /// r307 multi-plane single-ref bridge guards: an invalid `num_planes`,
     /// an out-of-range `mi_size`, a too-short `plane_specs` slice, and an
     /// `INTRA_FRAME` `RefFrame[0]` (rejected per-plane by the driver) are
     /// all surfaced as [`crate::Error::PartitionWalkOutOfRange`].
     #[test]
     fn r307_walker_single_ref_multiplane_bridge_guards() {
+        #[cfg(feature = "decoder")]
+        use crate::PlaneRefSpec;
         use crate::inter_pred::EIGHTTAP;
-        use crate::{InterModeInfo, PlaneRefSpec, RefFrameStoreEntry};
+        use crate::{InterModeInfo, RefFrameStoreEntry};
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
@@ -67627,6 +68452,7 @@ mod tests {
     // §7.11.4 palette prediction process (av1-spec p.286).
     // -----------------------------------------------------------------
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4: a single 4×4 transform block at `(x, y) = (0, 0)` of a
     /// palette block maps each colour index straight through the
     /// palette colour table.
@@ -67654,6 +68480,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4: the `(x, y)` 4×4-unit offset windows into the map at
     /// `(y*4, x*4)`. A 4×4 transform block at `(x, y) = (1, 1)` reads
     /// the bottom-right 4×4 quadrant of an 8×8 map.
@@ -67685,6 +68512,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4: rectangular `TX_4X8` (w=4, h=8) honours `w`/`h` from the
     /// `Tx_Width` / `Tx_Height` tables and row-major `pred` stride `w`.
     #[test]
@@ -67708,6 +68536,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4: caller-bug argument guards all return
     /// `PartitionWalkOutOfRange`.
     #[test]
@@ -67751,6 +68580,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4 walker bridge: a single 4×4 palette block (TX_4X4, one
     /// transform block) on luma reconstructs `CurrFrame[0][i][j] =
     /// palette[ColorMapY[i][j]]` into the walker's own buffer.
@@ -67799,6 +68629,7 @@ mod tests {
         assert_eq!(cf[5], 0, "sample outside the block is untouched");
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4 walker bridge: an 8×8 palette block tiled by four TX_4X4
     /// transform blocks reconstructs each transform block at its
     /// `(startX, startY) = (4*x, 4*y)` offset, with each TU windowing
@@ -67848,6 +68679,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4 walker bridge: a 4:2:0 chroma plane (sub_x = sub_y = 1)
     /// reads ColorMapUV + its own palette_colors_v and writes at the
     /// subsampled origin `(MiCol >> 1) * MI_SIZE`.
@@ -67886,6 +68718,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decoder")]
     /// §7.11.4 walker bridge guards: plane >= 3, tx_sz out of range,
     /// palette_size outside 1..=PALETTE_COLORS, and a malformed map
     /// (stride < block_w) all surface PartitionWalkOutOfRange.

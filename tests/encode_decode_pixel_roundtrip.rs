@@ -17,13 +17,16 @@
 //! quantiser / content axes the mirror suite historically walked
 //! (including the old fixed 16×16 shape), plus monochrome and the
 //! non-4:2:0 pairings through the general entries.
+#![cfg(feature = "decoder")]
+#![cfg(feature = "encoder")]
 
+use oxideav_av1::decode_av1;
 use oxideav_av1::decoder::Frame;
+use oxideav_av1::encode_av1;
 use oxideav_av1::encoder::{
     ChromaFormat, Yuv420Frame, YuvFrame, encode_gop_yuv420_with_q, encode_key_frame_yuv_with_q,
     encode_key_frame_yuv420_with_q,
 };
-use oxideav_av1::{decode_av1, encode_av1};
 
 // ---------------------------------------------------------------------
 // Content generators (the mirror suite's shapes: flat, gradient,
