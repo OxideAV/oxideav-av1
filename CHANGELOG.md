@@ -4,6 +4,25 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+## [0.1.25](https://github.com/OxideAV/oxideav-av1/compare/v0.1.24...v0.1.25) - 2026-12-01
+
+### Other
+
+- measured in-loop filter / film grain speed-up, the 8-bit reference store and the black-box matrix
+- 8-bit pictures are stored a byte per sample in the §7.20 store
+- faster deblocking, CDEF and film grain (output unchanged)
+- Cargo features `decoder` / `encoder` / `registry` ([#37](https://github.com/OxideAV/oxideav-av1/pull/37))
+- tile workers come out of the session's thread budget
+- framework encoder: inter coding through the registry (gop / effort options)
+- one rate twin per tile in the bounded inter search
+- tile-threaded inter search under GopOptions::threads
+- inter tile-parallel opt-out for the memory-lean serial tile walk
+- one parse per frame, tile-parallel inter frames, film-grain opt-out
+- bounded inter search with a GopEffort ladder (encode_gop_yuv_with_options)
+- README, CHANGELOG: r488 16-bit sample planes, memory and throughput tables
+- 16-bit sample planes; in-loop kernels generic over the sample type
+- iterator forms for the index-only loops newer toolchains reject
+
 ### Added
 
 - Cargo features `decoder`, `encoder` and `registry`, all three in `default` (a default-feature build is unchanged: same public API, same output). `default-features = false, features = ["decoder"]` compiles the decode half only, `features = ["encoder"]` the encode half only; `registry` (the `oxideav-core` integration: the `registry` module, `register`, the `register!` entry) is orthogonal and registers whichever halves are compiled, with matching capability flags — without it the crate has no dependency at all. The shared modules (CDF tables, prediction, transforms, in-loop filters, header records) are gated item by item from a reachability analysis of each half, so a single-half build carries none of the other half's code: the symbol decoder, the §5.11 syntax walk and block decode of `PartitionWalker`, the sequence-header and Annex B parsers, the CDEF frame drivers, the table-driven deblocking driver, the in-place loop-restoration drivers and the progressive reference planes are decoder-only; the bitstream writers, forward transforms, rate twin, the whole-plane deblocking drivers the elections run and the tile-layout builders are encoder-only. A build with neither half stops at one `compile_error!`. Unit tests, integration tests and examples are gated to match (every selection passes `cargo test` and `cargo clippy --all-targets -- -D warnings`); CI runs the selections in a `features` matrix job. Build-time and size figures are in the README.
