@@ -58,6 +58,7 @@ use crate::decoder::frame_driver::lossless_array;
 use crate::frame_header::{
     FrameHeader, FrameType, NUM_REF_FRAMES, PRIMARY_REF_NONE, RefInfo, parse_frame_header_with_refs,
 };
+use crate::inter_pred::RefSamples;
 use crate::obu::{ObuIter, ObuType};
 use crate::sequence_header::{SequenceHeader, parse_sequence_header};
 use crate::symbol_decoder::SymbolDecoder;
@@ -471,7 +472,7 @@ fn decode_camera_tile(
     // read_ref_frames conformance restricts prediction to LAST).
     let dummy_plane: Vec<u16> = vec![0u16; 64];
     let dummy_entry = || RefFrameStoreEntry {
-        plane: &dummy_plane,
+        plane: RefSamples::U16(&dummy_plane),
         stride: 8,
         upscaled_width: 8,
         width: 8,
@@ -484,7 +485,7 @@ fn decode_camera_tile(
                 let (w, _h) = anchor.dims[plane];
                 let (lw, lh) = anchor.dims[0];
                 RefFrameStoreEntry {
-                    plane: &anchor.planes[plane],
+                    plane: RefSamples::U16(&anchor.planes[plane]),
                     stride: w as usize,
                     upscaled_width: lw,
                     width: lw,

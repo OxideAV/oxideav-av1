@@ -3699,7 +3699,7 @@ fn r346_two_pass_inter_decode_reconstructs_pixels_from_bitstream() {
         }
     }
     let entry = RefFrameStoreEntry {
-        plane: &refp[..],
+        plane: oxideav_av1::RefSamples::U16(&refp[..]),
         stride: ref_w,
         upscaled_width: ref_w as u32,
         width: ref_w as u32,
@@ -3769,7 +3769,7 @@ fn r387_in_walk_inter_prediction_reconstructs_during_decode_block_syntax() {
         }
     }
     let entry = RefFrameStoreEntry {
-        plane: &refp[..],
+        plane: oxideav_av1::RefSamples::U16(&refp[..]),
         stride: ref_w,
         upscaled_width: ref_w as u32,
         width: ref_w as u32,
@@ -4084,7 +4084,7 @@ fn decode_inter_intra_then_frame_walk(ii_mode: usize, ref_fill: u16) -> Vec<u16>
     let (rows, cols) = (8u32, 8u32);
     let refp = vec![ref_fill; (rows * cols) as usize];
     let entry = RefFrameStoreEntry {
-        plane: &refp[..],
+        plane: oxideav_av1::RefSamples::U16(&refp[..]),
         stride: cols as usize,
         upscaled_width: cols,
         width: cols,

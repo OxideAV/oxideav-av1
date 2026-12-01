@@ -440,10 +440,9 @@ impl<'a> InLoopPipeline<'a> {
             let src = &planes[p];
             let cols = src.cols as usize;
             let pw = pw as usize;
-            let dst = self.writer.rows_mut(p, y0, y1);
-            for (y, row) in (y0..y1).zip(dst.chunks_exact_mut(pw)) {
-                row.copy_from_slice(&src.samples[y * cols..y * cols + pw]);
-            }
+            debug_assert!(pw <= cols);
+            self.writer
+                .write_rows(p, y0, y1, &src.samples[y0 * cols..], cols);
         }
         self.stored = final_rows;
         self.writer.publish(final_rows);

@@ -2284,7 +2284,6 @@ mod tests {
     // --- r481 table-driven edge loop ------------------------------
 
     #[cfg(feature = "decoder")]
-    #[cfg(feature = "encoder")]
     /// Deterministic LCG for the randomized equivalence checks.
     fn lcg(state: &mut u64) -> u32 {
         *state = state
@@ -2504,6 +2503,7 @@ mod tests {
     /// `i32` planes, over content from flat (the wide filters) through
     /// gentle texture and steps to noise (the narrow filter and the
     /// blocked edge), with a different line in every lane.
+    #[cfg(feature = "decoder")]
     #[test]
     fn edge_kernels_match_sample_filtering_line_by_line() {
         fn run<S: Sample + PartialEq + std::fmt::Debug>(bit_depth: u8, state: &mut u64) -> usize {

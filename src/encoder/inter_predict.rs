@@ -95,7 +95,7 @@ pub fn predict_inter_block_single(
     // A single FrameStore slot named directly by RefFrame == LAST_FRAME
     // through ref_frame_idx[0] == 0.
     let store = [RefFrameStoreEntry {
-        plane: reference.plane,
+        plane: crate::inter_pred::RefSamples::U16(reference.plane),
         stride: reference.stride,
         upscaled_width: reference.width,
         width: reference.width,
@@ -850,7 +850,7 @@ mod tests {
             obmc: None,
         };
         let store = [RefFrameStoreEntry {
-            plane: reference.plane,
+            plane: crate::inter_pred::RefSamples::U16(reference.plane),
             stride: reference.stride,
             upscaled_width: reference.width,
             width: reference.width,
@@ -1137,21 +1137,21 @@ mod tests {
         };
         let ref_frame_idx = [0u8];
         let store_y = [RefFrameStoreEntry {
-            plane: ref_y.plane,
+            plane: crate::inter_pred::RefSamples::U16(ref_y.plane),
             stride: ref_y.stride,
             upscaled_width: ref_y.width,
             width: ref_y.width,
             height: ref_y.height,
         }];
         let store_u = [RefFrameStoreEntry {
-            plane: ref_u.plane,
+            plane: crate::inter_pred::RefSamples::U16(ref_u.plane),
             stride: ref_u.stride,
             upscaled_width: ref_u.width,
             width: ref_u.width,
             height: ref_u.height,
         }];
         let store_v = [RefFrameStoreEntry {
-            plane: ref_v.plane,
+            plane: crate::inter_pred::RefSamples::U16(ref_v.plane),
             stride: ref_v.stride,
             upscaled_width: ref_v.width,
             width: ref_v.width,

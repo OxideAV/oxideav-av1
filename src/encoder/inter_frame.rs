@@ -99,6 +99,7 @@ use crate::encoder::yuv_frame::{
 use crate::frame_header::{
     ALL_FRAMES_PUB, FrameHeader, FrameType, InterFrameRefs, PRIMARY_REF_NONE,
 };
+use crate::inter_pred::RefSamples;
 use crate::inter_pred::{
     InterModeInfoGrid, PlaneReconContext, RefFrameStoreEntry, reconstruct_inter_leaf_at,
 };
@@ -7216,7 +7217,7 @@ fn make_store<'a>(
         let idx = slot_to_plane[slot];
         let (rw, rh) = ref_dims[idx];
         RefFrameStoreEntry {
-            plane: &ref_planes[idx][plane],
+            plane: RefSamples::U16(&ref_planes[idx][plane]),
             // r456 — the reference's OWN plane stride and extents
             // (§7.11.3.3 `RefUpscaledWidth` / `RefFrameHeight`).
             // r487 — plane buffers span the reference's mi grid.

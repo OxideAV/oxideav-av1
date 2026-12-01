@@ -39899,6 +39899,7 @@ pub fn assign_mv_pred_mv_intrabc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inter_pred::RefSamples;
     #[cfg(feature = "decoder")]
     use crate::symbol_decoder::SymbolDecoder;
 
@@ -65314,7 +65315,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -65460,7 +65461,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -65587,7 +65588,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -65714,7 +65715,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -66061,7 +66062,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -66221,7 +66222,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -66344,7 +66345,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -66446,7 +66447,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -66573,7 +66574,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -66711,7 +66712,7 @@ mod tests {
 
         let refp = vec![3u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -66830,7 +66831,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -66851,7 +66852,7 @@ mod tests {
         // luma sample down in 1/8-pel units) so its overlap contribution
         // is not the block's own prediction.
         let above_bundle = PredictInterRef {
-            ref_plane: &refp[..],
+            ref_plane: RefSamples::U16(&refp[..]),
             ref_stride: stride,
             ref_upscaled_width: ref_w as u32,
             ref_width: ref_w as u32,
@@ -67006,7 +67007,7 @@ mod tests {
 
         let refp = vec![3u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -67123,7 +67124,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -67141,7 +67142,7 @@ mod tests {
 
         // Left-column neighbour, distinct MV (1 sample right).
         let left_bundle = PredictInterRef {
-            ref_plane: &refp[..],
+            ref_plane: RefSamples::U16(&refp[..]),
             ref_stride: stride,
             ref_upscaled_width: ref_w as u32,
             ref_width: ref_w as u32,
@@ -67297,7 +67298,7 @@ mod tests {
             }
         }
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -67314,7 +67315,7 @@ mod tests {
         // A 4×4 chroma block at plane (4, 4); above neighbour distinct MV.
         let (cw, ch) = (4usize, 4usize);
         let above_bundle = PredictInterRef {
-            ref_plane: &refp[..],
+            ref_plane: RefSamples::U16(&refp[..]),
             ref_stride: stride,
             ref_upscaled_width: ref_w as u32,
             ref_width: ref_w as u32,
@@ -67459,14 +67460,14 @@ mod tests {
             }
         }
         let e0 = RefFrameStoreEntry {
-            plane: &refp0[..],
+            plane: RefSamples::U16(&refp0[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
             height: ref_h as u32,
         };
         let e1 = RefFrameStoreEntry {
-            plane: &refp1[..],
+            plane: RefSamples::U16(&refp1[..]),
             stride,
             upscaled_width: ref_w as u32,
             width: ref_w as u32,
@@ -67583,7 +67584,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -67748,7 +67749,7 @@ mod tests {
 
         fn mk<'a>(p: &'a [u16], w: usize, h: usize) -> RefFrameStoreEntry<'a> {
             RefFrameStoreEntry {
-                plane: p,
+                plane: RefSamples::U16(p),
                 stride: w,
                 upscaled_width: w as u32,
                 width: w as u32,
@@ -67982,7 +67983,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,
@@ -68154,7 +68155,7 @@ mod tests {
 
         fn mk(p: &[u16], w: usize, h: usize) -> RefFrameStoreEntry<'_> {
             RefFrameStoreEntry {
-                plane: p,
+                plane: RefSamples::U16(p),
                 stride: w,
                 upscaled_width: w as u32,
                 width: w as u32,
@@ -68340,7 +68341,7 @@ mod tests {
 
         let refp = vec![0u16; 16 * 16];
         let entry = RefFrameStoreEntry {
-            plane: &refp[..],
+            plane: RefSamples::U16(&refp[..]),
             stride: 16,
             upscaled_width: 16,
             width: 16,

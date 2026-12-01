@@ -36,7 +36,7 @@
 //! Spec provenance: `docs/video/av1/av1-spec.txt` §5.9, §5.10, §5.11,
 //! §7.4, §7.12.2, §7.14, §7.15, §7.16, §7.17, §7.18.
 
-use super::ref_planes::{RefPlanes, RefPlanesWriter};
+use super::ref_planes::{RefPlanes, RefPlanesBuilder, RefPlanesWriter};
 use crate::Error;
 use crate::cdf::RefRowSources;
 use crate::cdf::{
@@ -47,7 +47,7 @@ use crate::film_grain::film_grain_synthesis;
 use crate::frame_header::{
     FrameHeader, NUM_REF_FRAMES, PRIMARY_REF_NONE, RefInfo, parse_frame_header_with_refs,
 };
-use crate::inter_pred::get_relative_dist;
+use crate::inter_pred::{RefSamples, get_relative_dist};
 use crate::ivf::IvfReader;
 use crate::loop_filter::PlaneBuffer;
 use crate::obu::{ObuIter, ObuType};
@@ -658,9 +658,12 @@ fn decode_or_defer(
                 // hurry, so it stores the slot at the end of its walk;
                 // every other referenced frame walks its syntax first.
                 let dims = stored_plane_dims(&seq, &fh)?;
-                let (planes, writer) =
-                    RefPlanes::with_writer(dims, u32::from(seq.color_config.subsampling_y));
                 let bit_depth = seq.color_config.bit_depth;
+                let (planes, writer) = RefPlanes::with_writer(
+                    dims,
+                    u32::from(seq.color_config.subsampling_y),
+                    bit_depth == 8,
+                );
                 let mut publish = |meta: FrameMeta| {
                     cell.fulfil(Ok(slot_payload(&fh, Arc::clone(&planes), meta, bit_depth)));
                 };
@@ -1243,7 +1246,7 @@ fn decode_frame_spec_tiles(
     // stream only references `RefValid` slots).
     let dummy_plane: Vec<u16> = vec![0u16; 64];
     let dummy_entry = || RefFrameStoreEntry {
-        plane: &dummy_plane,
+        plane: RefSamples::U16(&dummy_plane),
         stride: 8,
         upscaled_width: 8,
         width: 8,
@@ -1289,10 +1292,10 @@ fn decode_frame_spec_tiles(
                         // internally); only the buffer + stride are in
                         // this plane's own sample units.
                         let (lw, lh) = dims[0];
-                        let samples: &[u16] = if row_sources.slots[slot].is_some() {
-                            &[]
+                        let samples = if row_sources.slots[slot].is_some() {
+                            RefSamples::U16(&[])
                         } else {
-                            s.planes.full(plane).unwrap_or(&[])
+                            s.planes.full(plane).unwrap_or(RefSamples::U16(&[]))
                         };
                         RefFrameStoreEntry {
                             plane: samples,
@@ -2624,18 +2627,19 @@ fn decode_frame_spec_tiles(
     // The §7.20 store copy of one plane: into the writer's planes
     // (frame-parallel decode, published at the end of the frame) or a
     // fresh buffer.
-    let mut stored: Vec<Vec<u16>> = Vec::new();
+    // An 8-bit picture is stored a byte per sample.
+    let mut stored = RefPlanesBuilder::new(cc.bit_depth == 8);
     let mut store = |plane: usize, buf: &[u16]| {
         if !store_planes {
             return;
         }
         if let Some(w) = writer.as_mut() {
-            let rows = ref_plane_dims[plane].1 as usize;
-            let dst = w.rows_mut(plane, 0, rows);
-            let n = dst.len().min(buf.len());
-            dst[..n].copy_from_slice(&buf[..n]);
+            let (width, rows) = ref_plane_dims[plane];
+            let width = width as usize;
+            let rows = (rows as usize).min(buf.len().checked_div(width).unwrap_or(0));
+            w.write_rows(plane, 0, rows, buf, width);
         } else {
-            stored.push(buf.to_vec());
+            stored.push(buf);
         }
     };
 
@@ -2699,7 +2703,7 @@ fn decode_frame_spec_tiles(
             w.finish();
             Some(planes)
         }
-        None if store_planes => Some(RefPlanes::complete(stored, ref_plane_dims, sub_y_store)),
+        None if store_planes => Some(stored.finish(ref_plane_dims, sub_y_store)),
         None => None,
     };
 
@@ -3295,7 +3299,7 @@ fn split_decoded(
         meta,
         ..
     } = decoded;
-    let planes = ref_planes.unwrap_or_else(|| RefPlanes::complete(Vec::new(), Vec::new(), 0));
+    let planes = ref_planes.unwrap_or_else(|| RefPlanes::complete(&[], Vec::new(), 0, false));
     let meta = meta.ok_or(Error::PartitionWalkOutOfRange)?;
     let payload = slot_payload(fh, planes, meta, frame.bit_depth);
     Ok((frame, payload))
@@ -3346,8 +3350,8 @@ fn output_existing_frame(
 ) -> Result<SpecFrame, Error> {
     slot.planes.wait_complete()?;
     let dims = slot.planes.dims();
-    let stored: Vec<&[u16]> = (0..dims.len())
-        .map(|p| slot.planes.full(p).unwrap_or(&[]))
+    let stored: Vec<RefSamples<'_>> = (0..dims.len())
+        .map(|p| slot.planes.full(p).unwrap_or(RefSamples::U16(&[])))
         .collect();
     // §7.18.3 on the OUTPUT copy only.
     let mut grain_bufs: Option<Vec<Vec<u16>>> = None;
@@ -3356,7 +3360,13 @@ fn output_existing_frame(
         && let Some(fg) = slot.grain_params.as_ref()
         && fg.apply_grain
     {
-        let mut bufs: Vec<Vec<u16>> = stored.iter().map(|p| p.to_vec()).collect();
+        let mut bufs: Vec<Vec<u16>> = stored
+            .iter()
+            .map(|p| match p {
+                RefSamples::U8(s) => s.iter().map(|&v| u16::from(v)).collect(),
+                RefSamples::U16(s) => s.to_vec(),
+            })
+            .collect();
         let cc = &seq.color_config;
         let mut views: Vec<PlaneBuffer<'_, u16>> = Vec::with_capacity(bufs.len());
         for (buf, &(pw, ph)) in bufs.iter_mut().zip(dims.iter()) {
@@ -3391,12 +3401,13 @@ fn output_existing_frame(
             .collect(),
         None => stored
             .iter()
-            .map(|p| {
-                if slot.bit_depth == 8 {
-                    p.iter().map(|&v| v.min(255) as u8).collect()
-                } else {
-                    le_bytes(p.iter().copied(), p.len())
+            .map(|p| match *p {
+                // A byte-per-sample store is the 8-bit output as it is.
+                RefSamples::U8(s) => s.to_vec(),
+                RefSamples::U16(s) if slot.bit_depth == 8 => {
+                    s.iter().map(|&v| v.min(255) as u8).collect()
                 }
+                RefSamples::U16(s) => le_bytes(s.iter().copied(), s.len()),
             })
             .collect(),
     };
