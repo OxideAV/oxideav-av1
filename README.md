@@ -2579,9 +2579,9 @@ symbols 14 %, CDEF 5 %; 12 MP lossy encode — symbol pricing 22 %
 (counting writer + CDF adaptation), palette colour-map pricing 11 %,
 forward DCT 11 %, price-scope snapshot / restore 8 %.
 
-Still open: 8-bit storage for 8-bit streams (the kernels already
-accept `u8`; the walker and the reference store are fixed at 16
-bits), a deblocking pass that decides filter lengths per edge run
+Still open: 8-bit storage of the picture being reconstructed (the
+reference store keeps 8-bit pictures a byte per sample since r497 —
+see below; the walker's `CurrFrame` is 16-bit), a deblocking pass that decides filter lengths per edge run
 before filtering, the encoder's per-candidate CDF-context copy and
 per-mode prediction buffers, and the frame-parallel residue of the
 2×2-tile clip (8 → 16 workers gains 8 %).
@@ -2771,6 +2771,109 @@ build. CI checks the library for that target and runs `wasm-probe/`
 — a resize + superres decode through the registry decoder and a still
 encode, both under a multi-thread budget — under Node, comparing its
 digest with the native one.
+
+#### In-loop filters, film grain and the 8-bit reference store (r497)
+
+Byte-identical work: every stream below decodes to the same digest
+before and after, each equals `dav1d`'s output (MD5 of all planes),
+and the conformance pins are unchanged.
+
+A wider black-box matrix ran on the final code as well: 296 streams
+from `aomenc` and `SvtAv1EncApp` — five extents from 64×64 to 640×360
+including the odd 201×113, 8 and 10 bits, 4:2:0 / 4:4:4 / 4:2:2 /
+monochrome, eight tool settings each (two quantisers with and without
+lagged alt-refs, loop restoration, film grain, 2×2 tiles, superres,
+dynamic resize, screen content) — decoded at 1 and 4 workers and
+compared with `dav1d` plane for plane: 592 of 592 comparisons
+identical (40 combinations an encoder refused to produce are not
+counted).
+
+Method: Apple M5 Max, release build, `examples/decode_bench`; streams
+made with black-box encoders from a synthetic source (`testsrc2` +
+noise blended with `mandelbrot`): `aomenc --cpu-used=8 --cq-level=34
+--tile-columns=1 --tile-rows=1` and `SvtAv1EncApp --preset 9 --crf
+34`, 16 frames at 1080p and 8 at 2160p, 8 and 10 bits; a
+loop-restoration stream (`aomenc --cpu-used=4 --enable-restoration=1`)
+and a film-grain stream (`--film-grain-test=3`), 10 frames at 1080p.
+The host was shared with other builds during the runs, so wall times
+are the best of 7 – 8 and the retired-instruction counts
+(`/usr/bin/time -l`), which do not depend on the load, are given too.
+
+Stage times, one worker, whole clip (`mode=direct`), before → after:
+
+| Clip | Deblocking | CDEF | Film grain | All stages |
+|---|---|---|---|---|
+| 1080p 8-bit, `aomenc` | 119.8 → 65.7 ms | 43.3 → 31.1 ms | | 357 → 317 ms |
+| 1080p 10-bit, `aomenc` | 119.4 → 62.9 ms | 60.9 → 42.5 ms | | 389 → 300 ms |
+| 2160p 8-bit, `aomenc` | 213.6 → 123.7 ms | 126.8 → 73.3 ms | | 785 → 672 ms |
+| 2160p 10-bit, SVT-AV1 | 73.3 → 43.7 ms | 43.2 → 43.9 ms | | 506 → 479 ms |
+| 1080p 8-bit, loop restoration | 58.2 → 32.7 ms | 31.5 → 19.8 ms | | 263 → 218 ms |
+| 1080p 8-bit, film grain | 89.5 → 42.0 ms | 33.1 → 21.6 ms | 141.4 → 45.7 ms | 419 → 243 ms |
+| 1080p 10-bit, film grain | 74.8 → 39.8 ms | 42.6 → 30.0 ms | 148.8 → 68.6 ms | 403 → 274 ms |
+
+Loop restoration itself was 14 ms of the restoration clip before and
+after (5 % of the decode; its row-wise kernels were left as they
+are). What remains is the tile walk (parse + prediction + inverse
+transforms): 55 – 75 % of a one-worker decode.
+
+End to end through the registry decoder, one temporal unit per packet
+(`mode=registry stream=1`), before → after:
+
+| Clip | fps, 1 worker | Instructions (1 worker) | fps, 4 workers | fps, 8 | fps, 16 | Peak RSS, 1 worker |
+|---|---|---|---|---|---|---|
+| 1080p 8-bit, `aomenc` 2×2 tiles | 59.4 → 74.2 | 6.26 → 4.65 G | 64.5 → 89.9 | 66.7 → 104.2 | 65.5 → 97.9 | 110 → 89 MiB |
+| 1080p 8-bit, SVT-AV1 | 87.1 → 95.3 | 3.77 → 3.45 G | 129.4 → 143.2 | 142.4 → 155.0 | 168.9 → 198.0 | 97 → 79 MiB |
+| 1080p 10-bit, `aomenc` | 55.7 → 69.5 | 6.55 → 4.91 G | 63.8 → 78.9 | 66.8 → 84.4 | 62.8 → 82.4 | 112 → 117 MiB |
+| 1080p 10-bit, SVT-AV1 | 85.9 → 90.6 | 3.64 → 3.39 G | 140.5 → 148.1 | 159.5 → 170.1 | 168.4 → 180.1 | 96 → 97 MiB |
+| 2160p 8-bit, `aomenc` | 15.1 → 18.7 | 11.35 → 8.72 G | 18.8 → 23.8 | 18.5 → 27.4 | 19.6 → 26.5 | 319 → 235 MiB |
+| 2160p 8-bit, SVT-AV1 | 20.0 → 21.2 | 7.79 → 6.96 G | 37.1 → 41.3 | 47.3 → 51.4 | 49.3 → 52.9 | 232 → 183 MiB |
+| 2160p 10-bit, `aomenc` | 13.2 → 15.8 | 11.14 → 8.58 G | 17.0 → 19.1 | 16.9 → 22.7 | 20.1 → 24.8 | 332 → 333 MiB |
+| 2160p 10-bit, SVT-AV1 | 17.7 → 18.6 | 7.39 → 6.65 G | 39.9 → 44.9 | 48.7 → 52.7 | 48.4 → 53.2 | 237 → 233 MiB |
+| 1080p 8-bit, film grain | 25.8 → 41.5 | 7.65 → 4.08 G | 56.2 → 75.7 | 60.7 → 74.7 | 59.0 → 72.9 | 168 → 68 MiB |
+| 1080p 10-bit, film grain | 25.3 → 40.9 | 8.24 → 4.85 G | 44.9 → 56.1 | 45.6 → 56.2 | 44.8 → 55.0 | 165 → 105 MiB |
+
+(Worker counts are the opt-in `ExecutionContext` budget; the library
+default is serial. 8-frame / 16-frame clips leave little for frame
+threading to chew on — the 300-frame figures of the r484 table above
+are the ones to read for scaling.)
+
+What changed:
+
+* **Deblocking (§7.14).** The four-line edge kernel is one routine
+  per tap count the edge reads (4, the chroma 6, 8, 14) with
+  constant-length lane loops: a vertical edge gathers one contiguous
+  run per line, a horizontal one one run per tap; the §7.14.6.2 masks
+  are lane-wise; the §7.14.6.4 wide filters are one sliding sum over
+  all four lanes. The frame's edge table takes a block's four levels
+  from a per-frame table of its (segment, reference, `modeType`) class
+  when the block carries no loop-filter delta.
+* **CDEF (§7.15).** A tap of zero strength is not evaluated: a flat
+  block (`var = 0`, primary strength 0) runs the eight secondary taps
+  only, a zero secondary strength the four primary ones. Where only
+  one strength is in play the neighbour min / max is not computed
+  either: the weights of one group total 12 of 16, so `x + delta`
+  already lies between the neighbours the sum read and the final
+  `Clip3` is the identity.
+* **Film grain (§7.18.3).** Noise stripes are built by row (a slice of
+  the 73 × 82 template plus the left-edge blend) into 16-bit storage,
+  and each output row takes its noise straight from the stripes — the
+  full-size noise image, an `i32` per sample per plane, is gone (most
+  of the resident-set drop of the grain rows above). Planes without scaling points build no stripes; the
+  interpolated `scale_lut` of a 10 / 12-bit stream is computed once
+  per frame.
+* **8-bit pictures are stored a byte per sample.** The §7.20 reference
+  store was 16 bits at every depth. The §7.11.3.4 convolutions and the
+  §7.11.3.5 warp filter are now generic over the stored sample type
+  and dispatch once per block; the picture being reconstructed stays
+  16-bit (one per frame in flight), so no reconstruction code is
+  duplicated and the store narrows rows as they become final. Peak
+  live heap of a streamed one-worker decode: 1080p 64 → 43 MiB, 2160p
+  170 → 122 MiB; decode speed is unchanged by it (3.448 → 3.455 G
+  instructions on the 1080p SVT-AV1 clip). Going further — an 8-bit
+  `CurrFrame` — would take one more picture per frame in flight
+  (3 MiB at 1080p, 12 MiB at 2160p per worker) at the price of making
+  the §5.11 walker, intra prediction and reconstruction generic over
+  the sample type; sized against that cost, it was left.
 
 ## Module layout
 
