@@ -39398,7 +39398,7 @@ pub struct CompoundTypeReadout {
 /// Slot `[0]` carries the horizontal direction (`dir == 0`); slot
 /// `[1]` the vertical (`dir == 1`). Each ordinal is one of
 /// [`EIGHTTAP`] / [`EIGHTTAP_SMOOTH`] / [`EIGHTTAP_SHARP`] /
-/// [`BILINEAR`] per §6.8.9.
+/// `BILINEAR` per §6.8.9.
 ///
 /// The §5.11.x reader fills the slots as follows:
 ///
@@ -39590,8 +39590,8 @@ pub struct ResidualTuTask {
 /// * §5.11.35 `reconstruct(plane, startX, startY, txSz)` — the full
 ///   §7.12.3 step-1 / §7.13 step-2 / §7.12.3 step-3 chain is now
 ///   wired through the dispatcher. r182 wires §7.13 inverse
-///   transform via [`crate::transform::inverse_transform_2d`]; r183
-///   wires §7.12.3 step-1 dequantization via [`dequantize_step1`];
+///   transform via `crate::transform::inverse_transform_2d`; r183
+///   wires §7.12.3 step-1 dequantization via `dequantize_step1`;
 ///   r185 wires §7.12.3 step-3 frame-buffer merge (a private
 ///   `PartitionWalker` helper) writing into the walker's per-plane
 ///   [`PartitionWalker::curr_frame`] sample buffer (with `flipLR`
@@ -39646,7 +39646,7 @@ pub struct ResidualTuTask {
 /// `coefficients()` per leaf TU; the per-TU outcomes accumulate in
 /// [`Self::coeffs`] in `tasks` order. For each TU with `eob > 0` the
 /// dispatcher then invokes
-/// [`crate::transform::inverse_transform_2d`] and pushes
+/// `crate::transform::inverse_transform_2d` and pushes
 /// `Some(residual)` onto [`Self::residuals`]; for `eob == 0` it
 /// pushes `None`. The dispatcher returns `Ok(())` cleanly on this
 /// path post-r182.
@@ -39681,7 +39681,7 @@ pub struct ResidualReadout {
     /// `txSz = TX_4X4` and the coefficient read still fires per TU.
     pub coeffs: Vec<CoefficientsReadout>,
     /// r182: per-TU `Residual[][]` arrays produced by §7.13.3
-    /// [`crate::transform::inverse_transform_2d`]. One entry per
+    /// `crate::transform::inverse_transform_2d`. One entry per
     /// `tasks` entry on the `!skip && eob > 0` path; entries are
     /// `Some(residual)` when the inverse-transform fired, `None`
     /// when the TU was all-zero (`eob == 0`) or the `skip` gate
@@ -39693,7 +39693,7 @@ pub struct ResidualReadout {
     /// (`PartitionWalker::curr_frame_step3_merge`); the buffer is
     /// mutated in-place and observable via
     /// [`PartitionWalker::curr_frame`]. r183 wires the §7.12.3
-    /// step-1 dequantization via [`dequantize_step1`]; the §9.5.3
+    /// step-1 dequantization via `dequantize_step1`; the §9.5.3
     /// `Quantizer_Matrix` arm is still pending (the `using_qmatrix
     /// && plane_tx_type < IDTX && seg_qm_level < 15` path falls
     /// through to the no-QM identity). The §7.13 inverse transform

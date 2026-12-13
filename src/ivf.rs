@@ -1,5 +1,5 @@
 //! IVF v0 container reader (shared by the decoder and the encoder's
-//! writer in [`crate::encoder::ivf`]).
+//! writer in `crate::encoder::ivf`).
 //!
 //! IVF is a trivial public file format; the byte layout is the spec:
 //!

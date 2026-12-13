@@ -5753,7 +5753,7 @@ pub fn reconstruct_inter_block_obmc(
 /// §5.11.29 [`mask_type`] toggle; its §7.11.3.12 mask is derived inside
 /// the driver from the two formed `preds[]` (at `plane == 0`) into the
 /// caller-supplied persistent luma-grid `diffwtd_mask` buffer. The
-/// remaining prediction-derived mask arm [`COMPOUND_INTRA`] — whose
+/// remaining prediction-derived mask arm `COMPOUND_INTRA` — whose
 /// §7.11.3.13 mask the interintra driver owns — is still rejected.
 ///
 /// [`wedge`]: CompoundInterModeInfo::wedge
@@ -6741,7 +6741,7 @@ pub struct InterModeInfoGrid<'a> {
     /// regenerable-mask arm, and the [`COMPOUND_DIFFWTD`] arm (whose
     /// §7.11.3.12 mask the driver derives internally from the two
     /// `preds[]` at `plane == 0` and persists for chroma) are all driven.
-    /// The [`COMPOUND_INTRA`] arm is skipped (its §7.11.3.13
+    /// The `COMPOUND_INTRA` arm is skipped (its §7.11.3.13
     /// intra-variant mask belongs to the interintra driver).
     pub compound_types: &'a [u8],
     /// §5.11.29 `wedge_index` per cell — `wedge_index()[ r * mi_cols +
@@ -7276,7 +7276,7 @@ fn resolve_obmc_neighbour_bundle<'a>(
 ///
 /// **Scope / skips (untouched CurrFrame regions, for a later driver):**
 ///   * intra leaves (`IsInters == 0`);
-///   * compound leaves carrying [`COMPOUND_INTRA`] — a *two-inter-ref*
+///   * compound leaves carrying `COMPOUND_INTRA` — a *two-inter-ref*
 ///     `COMPOUND_INTRA` `compound_type` is never produced by the spec
 ///     (the intra-variant mask only arises on the inter-intra arm), so a
 ///     compound leaf so tagged is rejected.

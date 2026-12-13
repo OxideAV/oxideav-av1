@@ -868,7 +868,7 @@
 //!     §5.11.5 grid-fill (av1-spec p.65 footer) stamps the decoded
 //!     value over the block's `bw4 * bh4` footprint, clipped at the
 //!     frame's `MiRows` / `MiCols` extent. New
-//!     [`PartitionWalker::skips`] accessor returns a row-major view
+//!     `PartitionWalker::skips` accessor returns a row-major view
 //!     of the grid for downstream §5.11.x consumers. Out-of-range
 //!     `mi_row` / `mi_col` / `sub_size` surface as
 //!     [`Error::PartitionWalkOutOfRange`]. Tests cover: seg
@@ -902,7 +902,7 @@
 //!     through the existing [`skip_mode_ctx`] helper. The §5.11.5
 //!     grid-fill stamps the value over the block's `bw4 * bh4`
 //!     footprint, clipped at the frame's `MiRows` / `MiCols`
-//!     extent. New [`PartitionWalker::skip_modes`] accessor
+//!     extent. New `PartitionWalker::skip_modes` accessor
 //!     returns a row-major view. `skip_mode` is the inter-frame
 //!     compound-reference shortcut read in §5.11.18
 //!     `inter_frame_mode_info` before the rest of the inter
@@ -1017,7 +1017,7 @@
 //!     as new [`PartitionWalker::decode_cdef`] +
 //!     [`PartitionWalker::clear_cdef`] methods on the r156 walker,
 //!     plus a `cdef_idx: Vec<i8>` row-major grid sized `MiRows ×
-//!     MiCols` with [`PartitionWalker::cdef_idx`] read accessor. CDEF
+//!     MiCols` with `PartitionWalker::cdef_idx` read accessor. CDEF
 //!     operates on 64×64 anchor cells, so the walker masks the leaf
 //!     `(MiRow, MiCol)` to the anchor at `(MiRow & cdefMask4, MiCol &
 //!     cdefMask4)` (`cdefMask4 = ~(cdefSize4 - 1)`, `cdefSize4 =
@@ -1084,7 +1084,7 @@
 //!     ⇒ `None` to [`is_inter_ctx`]). The §5.11.5 grid-fill stamps
 //!     the value over the block's `bw4 * bh4` footprint, clipped at
 //!     the frame's `MiRows` / `MiCols` extent. New
-//!     [`PartitionWalker::is_inters`] accessor returns a row-major
+//!     `PartitionWalker::is_inters` accessor returns a row-major
 //!     view. 15 new cdf-module tests (468 → 483): fresh-walker grid
 //!     all-zero; Arm 1 skip_mode short-circuit (position-invariant
 //!     on a hostile `0xFF` buffer); Arm 2 routing to intra and to
@@ -1420,7 +1420,7 @@
 //!     ladder per `get_above_tx_width` / `get_left_tx_height` and
 //!     selects the CDF row via `Max_Tx_Depth[ MiSize ]`. The
 //!     `else`-arm grid-fill stamps both
-//!     [`cdf::PartitionWalker::inter_tx_sizes`] and the §5.11.5
+//!     `cdf::PartitionWalker::inter_tx_sizes` and the §5.11.5
 //!     footer's [`cdf::PartitionWalker::tx_sizes`] across the block
 //!     footprint.
 //!
@@ -1511,7 +1511,7 @@
 //! motion-vector, and reconstruction passes) remains out of scope, as
 //! does the §7.20 reference frame update process that would store a
 //! decoded frame back into [`frame_header::RefInfo`] across frames.
-//! [`decode_av1`] / [`encode_av1`] continue to return
+//! [`decode_av1`] / `encode_av1` continue to return
 //! [`Error::NotImplemented`].
 
 #![warn(missing_debug_implementations)]
@@ -2250,7 +2250,7 @@ pub enum Error {
     /// variant on the `!skip && eob > 0` arm when §5.11.35
     /// `reconstruct( plane, startX, startY, txSz )` would have run
     /// the §7.13 inverse transform. With r182 the §7.13 inverse
-    /// transform is wired through [`crate::transform::inverse_transform_2d`]
+    /// transform is wired through `crate::transform::inverse_transform_2d`
     /// — the dispatcher now invokes it directly and stores the per-TU
     /// `Residual[][]` on [`crate::ResidualReadout::residuals`]. With
     /// r183 the §7.12.3 step-1 dequantization (`Dequant[i][j] =

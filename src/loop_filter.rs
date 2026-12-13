@@ -7,20 +7,20 @@
 //! sample-filtering level, plus the §7.14.1 top-level per-edge driver
 //! and the §7.14.4 / §7.14.5 adaptive strength derivation:
 //!
-//! * §7.14.1 — [`loop_filter_frame`]: per-plane × per-pass (vertical
+//! * §7.14.1 — `loop_filter_frame`: per-plane × per-pass (vertical
 //!   then horizontal) × per-row × per-col walk that calls
-//!   [`loop_filter_edge`] on every 4×4 boundary the spec visits.
-//! * §7.14.2 — [`loop_filter_edge`]: per-edge driver that derives
+//!   `loop_filter_edge` on every 4×4 boundary the spec visits.
+//! * §7.14.2 — `loop_filter_edge`: per-edge driver that derives
 //!   `onScreen` / `xP` / `yP` / `prevRow` / `prevCol` / `isBlockEdge` /
 //!   `isTxEdge` / `applyFilter` per av1-spec p.308-309, then dispatches
 //!   to §7.14.3 + §7.14.4 + §7.14.6 for the chosen edge.
 //! * §7.14.3 — [`filter_size`]: `Min(16, baseSize)` for luma, `Min(8,
 //!   baseSize)` for chroma, with `baseSize = Min(Tx_*[txSz],
 //!   Tx_*[prevTxSz])` per av1-spec p.310.
-//! * §7.14.4 — [`adaptive_filter_strength`]: derives `(lvl, limit,
+//! * §7.14.4 — `adaptive_filter_strength`: derives `(lvl, limit,
 //!   blimit, thresh)` per av1-spec p.311 (driving §7.14.5 for the
 //!   `lvl` core).
-//! * §7.14.5 — [`adaptive_filter_strength_selection`]: the §5.9.14
+//! * §7.14.5 — `adaptive_filter_strength_selection`: the §5.9.14
 //!   per-segment `SEG_LVL_ALT_LF_*` adjustment + the §5.9.11
 //!   `loop_filter_ref_deltas[]` / `loop_filter_mode_deltas[]`
 //!   adjustment, both clipped to `[0, MAX_LOOP_FILTER]` per av1-spec
@@ -38,7 +38,7 @@
 //!
 //! ## Standalone-friendly surface
 //!
-//! The top-level driver takes a small [`LoopFilterFrameContext`]
+//! The top-level driver takes a small `LoopFilterFrameContext`
 //! bundling everything needed to walk the frame:
 //!
 //! * `loop_filter_level[0..=3]`, `loop_filter_sharpness`,
@@ -54,7 +54,7 @@
 //!   as closures so the driver is testable in isolation without
 //!   needing the §5.11.x decode walker wired up. The §7.11.x intra
 //!   driver consumes these from
-//!   [`crate::PartitionWalker::y_modes`] / `segment_ids` /
+//!   `crate::PartitionWalker::y_modes` / `segment_ids` /
 //!   `is_inters` / `skips`.
 //! * Per-plane `CurrFrame[plane]` mutable buffers as
 //!   [`PlaneBuffer<'_>`] — `samples` row-major slice + `(rows, cols)`

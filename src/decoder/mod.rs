@@ -69,7 +69,7 @@ pub enum Frame {
 /// encoder-mirror acceptance arm was retired in r428 (see the module
 /// docs) — the non-conformant streams it accepted could only be
 /// produced by this crate's own retired mirror emit arms, never by
-/// the conformance-grade encoders behind [`crate::encode_av1`].
+/// the conformance-grade encoders behind `crate::encode_av1`.
 ///
 /// Returns one [`Frame`] per shown frame, in output order.
 ///
