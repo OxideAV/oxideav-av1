@@ -106,7 +106,10 @@ struct TwinInner {
 #[derive(Debug, Clone)]
 pub(crate) struct TwinScope {
     writer: WriterScopeSnapshot,
-    cdfs: TileCdfContext,
+    // Partition search keeps several trial snapshots at each recursion
+    // level. Inline CDF copies overflow the Windows main stack in debug
+    // builds, even for one 32×32 key frame.
+    cdfs: Box<TileCdfContext>,
     range: u32,
 }
 
@@ -152,7 +155,7 @@ impl RateTwin {
                 NUM_4X4_BLOCKS_HIGH[b_size] as u32,
                 params,
             ),
-            cdfs: g.cdfs.clone(),
+            cdfs: Box::new(g.cdfs.clone()),
             range: g.range,
         }
     }
@@ -565,7 +568,7 @@ impl Drop for TuFork<'_> {
         if let Some(origin) = self.origin.get_mut().take() {
             let mut g = self.twin.inner.borrow_mut();
             g.state.restore_price_scope(&origin.writer);
-            g.cdfs = origin.cdfs;
+            g.cdfs = *origin.cdfs;
             g.range = origin.range;
         }
     }

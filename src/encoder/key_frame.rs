@@ -7188,6 +7188,27 @@ mod tests {
     use super::*;
     use crate::cdf::PALETTE_COLORS;
 
+    #[test]
+    fn key_partition_search_fits_a_one_mib_stack() {
+        // Match the Windows CLI's main stack. The partial superblock
+        // forces a split before the ordinary recursive partition trials.
+        let mut input = Yuv420Frame::filled(32, 32, 128);
+        for (i, y) in input.y.iter_mut().enumerate() {
+            *y = 16 + (i % 220) as u8;
+        }
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(move || {
+                let out = encode_key_frame_yuv420(&input).unwrap();
+                assert_eq!(out.recon_y, input.y);
+                assert_eq!(out.recon_u, input.u);
+                assert_eq!(out.recon_v, input.v);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// 8-bit view of a `u16` recon plane for byte-comparisons against
     /// the spec driver's 8-bit output surface.
     fn plane8(p: &[u16]) -> Vec<u8> {
