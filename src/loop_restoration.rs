@@ -19,7 +19,7 @@
 //!   `(r1, eps1)` from `Sgr_Params[set]`) and combines `flt0` / `flt1`
 //!   with the projection weights `(w0, w1, w2)` against the
 //!   `UpscaledCdefFrame << SGRPROJ_RST_BITS` reference.
-//! * §7.17.3 — [`box_filter`]: builds the `A[]` / `B[]` integral-style
+//! * §7.17.3 — `box_filter`: builds the `A[]` / `B[]` integral-style
 //!   per-sample mean / variance arrays over a `(2r + 1)²` window with
 //!   the `Sgr_Params[set][pass * 2 + 1]` eps-driven `m`-table
 //!   nonlinearity, then convolves `A` / `B` with the §7.17.3 weighted

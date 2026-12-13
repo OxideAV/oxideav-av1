@@ -71,7 +71,7 @@
 //! exactly, and the forward stores `(a0, b0, c0, d0)` derived from the
 //! same `e = (A - D) >> 1`); therefore `inverse(forward(out)) == out`
 //! exactly regardless of `(A - D)` parity. The bit-exact round-trip
-//! property is verified in [`tests::wht_4_roundtrip_bit_exact`] (across
+//! property is verified in `tests::wht_4_roundtrip_bit_exact` (across
 //! the full `[-128, 127]` 1D range with `shift = 0`, and a broad pixel
 //! sweep with `shift = 2`).
 //!

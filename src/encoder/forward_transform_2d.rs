@@ -107,7 +107,7 @@
 //! `TX_8X4`), not the rectangular scale constant itself. The
 //! `TX_32X64` / `TX_64X32` pair also pulls the §7.12.3
 //! `dqDenom = 4` branch (any 64-axis transform);
-//! [`super::forward_quantize`] already routes that path via
+//! `super::forward_quantize` already routes that path via
 //! [`crate::cdf::dequant_denom`].
 //!
 //! For the `|log2W - log2H| == 2` family (the `TX_16X64` /
@@ -115,7 +115,7 @@
 //! pair landed in round 251, and the `TX_8X32` / `TX_32X8` pair
 //! landed in round 252) the `× 2896` rectangular row-pass step
 //! does NOT fire — per av1-spec p.305 §7.13.3 line "if (Abs(log2W -
-//! log2H) == 1) T[j] = Round2(T[j] * 2896, 12)", the rectangular
+//! log2H) == 1) `T[j]` = Round2(`T[j]` * 2896, 12)", the rectangular
 //! post-scale gates on **exactly** `|log2W - log2H| == 1`. This
 //! family runs the bare per-axis kernel composition without the
 //! rectangular `2896` factor on either side; the per-cell round-trip
@@ -244,7 +244,7 @@
 //! The §7.13.3 inverse pipeline's combined per-cell gain on the
 //! lossy arm is therefore the round-trip scale this dispatcher
 //! produces. A real encoder driver that pairs this dispatcher with
-//! [`super::forward_quantize`] doesn't see the gain — the quantizer
+//! `super::forward_quantize` doesn't see the gain — the quantizer
 //! divides by the per-stage gain to recover bit-correct coefficients
 //! against the spec's per-tx-size quantizer step.
 //!
@@ -373,7 +373,7 @@
 //! factor documented across the rectangular family. TX_64X16 is
 //! the transpose and produces the same per-cell scale.
 //!
-//! The quantizer in [`super::forward_quantize`] absorbs this fixed
+//! The quantizer in `super::forward_quantize` absorbs this fixed
 //! per-tx-size gain through the `dqDenom` factor (the same path
 //! used for the square sizes): `dequant_denom(TX_16X32) =
 //! dequant_denom(TX_32X16) = 2` per §7.12.3 (any 32-axis transform
@@ -567,8 +567,8 @@ fn apply_flip(input: &[i64], w: usize, h: usize, flip_rows: bool, flip_cols: boo
 ///
 /// `plane_tx_type` must be one of the 16 §6.10.19 ordinals; the per-
 /// tx-type / per-tx-size kernel coverage is the intersection of the
-/// per-axis [`forward_dct_dispatch`] / [`forward_adst_dispatch`] /
-/// [`forward_idtx_dispatch`] ranges (see the module docs' coverage
+/// per-axis `forward_dct_dispatch` / `forward_adst_dispatch` /
+/// `forward_idtx_dispatch` ranges (see the module docs' coverage
 /// table). FLIPADST flips the spatial residual on the appropriate
 /// axis before the plain ADST kernel runs (per §7.13.3 + §7.12.3
 /// step 3).

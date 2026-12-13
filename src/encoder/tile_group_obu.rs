@@ -2,7 +2,7 @@
 //!
 //! Builds the byte-aligned §5.11.1 tile-group OBU body around a
 //! caller-supplied list of per-tile entropy payloads. Each payload is
-//! the raw output of a [`SymbolWriter::finish`] call for one tile,
+//! the raw output of a `SymbolWriter::finish` call for one tile,
 //! including the §8.2.4 `exit_symbol`-produced trailing zero pads —
 //! the wrapper accounts for those bytes in the `tile_size_minus_1`
 //! field per the §6.10.1 note:
@@ -43,7 +43,7 @@
 //!     bytes in an `OBU_TILE_GROUP` via
 //!     [`crate::encoder::obu::write_obu_with_size`] (which knows the
 //!     §5.3.1 trailer is skipped for `OBU_TILE_GROUP`).
-//!   * Re-implement [`SymbolWriter::finish`]'s zero-pad / `exit_symbol`
+//!   * Re-implement `SymbolWriter::finish`'s zero-pad / `exit_symbol`
 //!     accounting. Each `TilePayload::bytes` must already include
 //!     those bytes — the wrapper just stitches sizes around them.
 //!

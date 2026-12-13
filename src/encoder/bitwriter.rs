@@ -1,5 +1,5 @@
 //! MSB-first bit writer — encoder counterpart to
-//! [`crate::bitreader::BitReader`].
+//! `crate::bitreader::BitReader`.
 //!
 //! Each `write_bit(b)` appends `b` as the next most-significant
 //! unwritten bit in the current byte (the inverse of §8.1

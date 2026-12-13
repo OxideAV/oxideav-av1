@@ -6,7 +6,7 @@
 //! Layers:
 //!
 //!   * [`bitwriter::BitWriter`] — MSB-first bit-output buffer, the
-//!     inverse of [`crate::bitreader::BitReader`] (§8.1 `read_bit`),
+//!     inverse of `crate::bitreader::BitReader` (§8.1 `read_bit`),
 //!     plus `write_leb128()` (§4.10.5), `write_uvlc()` (§4.10.3),
 //!     `write_su(n)` (§4.10.6), and `write_ns(n)` (§4.10.7) — the
 //!     full descriptor-inverse set the §5.5 / §5.9 writers need.
@@ -204,7 +204,7 @@
 //! dispatcher with row-/col-shift envelope is the next arc.
 //!
 //! Arc 20 (round 227) lands the **§7.13.3-equivalent forward 2D
-//! transform dispatcher** in [`forward_transform_2d`]:
+//! transform dispatcher** in `forward_transform_2d`:
 //! [`forward_transform_2d::forward_transform_2d`] consumes a row-
 //! major spatial residual buffer + `(tx_size, plane_tx_type,
 //! lossless)` and returns the row-major coefficient buffer the

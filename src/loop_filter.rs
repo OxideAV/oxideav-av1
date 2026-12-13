@@ -54,8 +54,8 @@
 //!   as closures so the driver is testable in isolation without
 //!   needing the §5.11.x decode walker wired up. The §7.11.x intra
 //!   driver consumes these from
-//!   [`crate::PartitionWalker::y_modes`] / [`segment_ids`] /
-//!   [`is_inters`] / [`skips`].
+//!   [`crate::PartitionWalker::y_modes`] / `segment_ids` /
+//!   `is_inters` / `skips`.
 //! * Per-plane `CurrFrame[plane]` mutable buffers as
 //!   [`PlaneBuffer<'_>`] — `samples` row-major slice + `(rows, cols)`
 //!   extent.
@@ -292,7 +292,7 @@ pub struct LoopFilterFrameContext<'a> {
     /// `MiSizes[row][col]` per §7.14.2 line 17065 — the per-mi block
     /// size ordinal. Combined with `plane` via
     /// [`crate::cdf::get_plane_residual_size`]-equivalent: for the
-    /// driver, this is consumed by [`block_width`] / [`block_height`]
+    /// driver, this is consumed by `block_width` / `block_height`
     /// for the §7.14.2 `Block_Width[planeSize]` /
     /// `Block_Height[planeSize]` compare.
     pub mi_size: &'a dyn Fn(u32, u32) -> usize,

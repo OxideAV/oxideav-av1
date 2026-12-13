@@ -37,7 +37,7 @@
 //! `low` and `range` left by `bits = 15 - FloorLog2(range)` — exactly
 //! the reverse of the decoder's `(u << bits) | paddedData` step.
 //!
-//! `low` grows as bits accumulate; at [`Self::finish`] the encoder
+//! `low` grows as bits accumulate; at `Self::finish` the encoder
 //! emits the leading `15 + accumulated_renorm_bits` bits of `low`
 //! MSB-first as the bytestream. The decoder's `paddedBuf` is then the
 //! top 15 bits of that emission, which by construction lies in the

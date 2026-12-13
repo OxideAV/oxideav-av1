@@ -52,12 +52,12 @@
 //! ## Why the reconstruction loop is exact
 //!
 //! Inter prediction runs through the DECODER'S OWN §7.11.3 driver
-//! ([`crate::inter_pred::reconstruct_inter_leaf_at`]) over grid state
+//! (`crate::inter_pred::reconstruct_inter_leaf_at`) over grid state
 //! stamped exactly like the §5.11.5 walker's (`MiSizes` / `IsInters` /
 //! `RefFrames` / `Mvs` / `InterpFilters` / `MotionModes` / `YModes`),
 //! reading the previous frame's reconstruction as the §7.20
 //! `FrameStore`. The residual chain is the KEY driver's
-//! ([`super::key_frame::residual_tx`] — the decoder's dequant +
+//! (`super::key_frame::residual_tx` — the decoder's dequant +
 //! inverse + `Clip1(pred + residual)` merge), so the encoder's recon
 //! tracks the decoder's `CurrFrame` sample-for-sample by induction
 //! along the dispatch order, frame over frame.

@@ -332,7 +332,7 @@ pub(super) fn pixel_format_layout(pf: PixelFormat) -> Option<(u8, ChromaFormat)>
     })
 }
 
-/// Encoder factory — the [`CodecInfo::encoder`] callback (r460).
+/// Encoder factory — the [`CodecInfo::encoder`](oxideav_core::CodecInfo::encoder) callback (r460).
 ///
 /// Needs `width`, `height` and a planar YUV / gray `pixel_format`
 /// (8-bit 4:2:0 / 4:2:2 / 4:4:4 / gray, the `YuvJ*` full-range

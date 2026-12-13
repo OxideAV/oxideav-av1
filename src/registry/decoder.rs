@@ -12,7 +12,7 @@ use crate::codec_config::Av1CodecConfig;
 use crate::decoder::{PendingSpecFrame, SpecDecodeSession, SpecFrame};
 use crate::sequence_header::SequenceHeader;
 
-/// Decoder factory — the [`CodecInfo::decoder`] callback.
+/// Decoder factory — the [`CodecInfo::decoder`](oxideav_core::CodecInfo::decoder) callback.
 ///
 /// The AV1 elementary-stream framing is self-describing (the sequence
 /// header OBU normally arrives in-band), so a stream needs no setup

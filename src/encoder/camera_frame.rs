@@ -9,10 +9,10 @@
 //! predicted from.
 //!
 //! The encode itself is the conformance-grade generic inter driver
-//! ([`encode_inter_frame_generic`]) under an order-hint-free
+//! (`encode_inter_frame_generic`) under an order-hint-free
 //! sequence: `use_ref_frame_mvs` derives to 0 on both twins, skip
 //! mode derives absent, the §7.8 sign biases collapse to 0, and the
-//! [`InterFrameConfig::freeze_cdfs`] knob codes the frame with
+//! `InterFrameConfig::freeze_cdfs` knob codes the frame with
 //! `disable_cdf_update = 1` + `disable_frame_end_update_cdf = 1`.
 //! The RD ladder carries LAST alone (`single_refs = [1]`, no
 //! compound pairs) so every inter leaf satisfies the §7.3.2

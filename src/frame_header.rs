@@ -153,7 +153,7 @@ pub const PRIMARY_REF_NONE: u8 = 7;
 const ALL_FRAMES: u8 = 0xff;
 
 #[cfg(feature = "encoder")]
-/// Public mirror of [`ALL_FRAMES`] (`0xff`), exposed so the encoder
+/// Public mirror of `ALL_FRAMES` (`0xff`), exposed so the encoder
 /// can construct [`FrameHeader`] instances whose `refresh_frame_flags`
 /// matches the §5.9.2 derived value for `SWITCH_FRAME` or
 /// `(KEY_FRAME && show_frame)` headers.

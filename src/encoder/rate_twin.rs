@@ -56,7 +56,7 @@ pub enum RateModel {
     /// Pre-r421 magnitude heuristics (`leaf_rate` / `tree_rate` /
     /// `p_leaf_rate`).
     Heuristic,
-    /// Exact bit accounting through the [`RateTwin`].
+    /// Exact bit accounting through the `RateTwin`.
     Twin,
 }
 

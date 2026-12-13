@@ -3182,8 +3182,7 @@ fn predict_intra_directional_literal(
 /// §7.11.2.4 directional intra prediction keyed by the §6.10.x
 /// intra-mode ordinal (`D45_PRED == 3`, `D135_PRED == 4`, `D113_PRED
 /// == 5`, `D157_PRED == 6`, `D203_PRED == 7`, `D67_PRED == 8`). Looks
-/// up `Mode_To_Angle[ mode ]`, applies `pAngle = MODE_TO_ANGLE[ mode ]
-/// + angle_delta * ANGLE_STEP`, then delegates to
+/// up `Mode_To_Angle[ mode ]`, applies `pAngle = MODE_TO_ANGLE[ mode ] + angle_delta * ANGLE_STEP`, then delegates to
 /// [`predict_intra_directional`].
 ///
 /// Caller-bug guards: rejects modes outside `3..=8` (the non-degenerate
@@ -12018,7 +12017,7 @@ pub enum PalettePlane {
 
 #[cfg(feature = "decoder")]
 /// §5.11.49 `palette_tokens( )` per-plane walker — decodes one plane's
-/// `ColorMap{Y,UV}` from a [`SymbolDecoder`] and an initialised
+/// `ColorMap{Y,UV}` from a `SymbolDecoder` and an initialised
 /// [`TileCdfContext`].
 ///
 /// The spec function decodes both planes back-to-back in a single
@@ -12054,13 +12053,13 @@ pub enum PalettePlane {
 ///
 /// Returns `Ok(())` on success. The §5.11.49 decode produces one
 /// `S(palette_color_idx_*)` symbol per anti-diagonal position; the
-/// `read_symbol` may bubble [`Error::UnexpectedEnd`] up if the
+/// `read_symbol` may bubble [`Error::UnexpectedEnd`](crate::Error::UnexpectedEnd) up if the
 /// bitstream runs short (this is the §8.2 underflow path, propagated
 /// verbatim).
 ///
 /// Errors:
 ///
-/// * [`Error::InvalidPaletteWalkArgs`] — caller bug. Returned when any
+/// * [`Error::InvalidPaletteWalkArgs`](crate::Error::InvalidPaletteWalkArgs) — caller bug. Returned when any
 ///   of: `palette_size` is outside `2..=PALETTE_COLORS`; `stride <
 ///   block_width`; `color_map.len() < block_height * stride`;
 ///   `onscreen_width == 0` or `onscreen_height == 0`; `onscreen_width
@@ -12070,7 +12069,7 @@ pub enum PalettePlane {
 ///   (cannot happen if every prior write came from this walker, which
 ///   always emits values `< palette_size <= PALETTE_COLORS`, so this
 ///   is a buffer-shared-with-a-bug signal).
-/// * [`Error::PaletteColorContextUnmapped`] — the §5.11.50
+/// * [`Error::PaletteColorContextUnmapped`](crate::Error::PaletteColorContextUnmapped) — the §5.11.50
 ///   `ColorContextHash` landed on an unmapped entry of
 ///   `Palette_Color_Context[]` (hash 0, 1, 3, or 4). The spec sweep
 ///   over every realisable neighbour combination shows these hashes
@@ -14182,7 +14181,7 @@ pub struct ResidualContext {
     pub uv_mode: u8,
     /// `true` when the block is intra-predicted (`is_inter == 0` and
     /// not `use_intrabc`). Gates the §7.11.2.1
-    /// [`PartitionWalker::predict_intra_into_curr_frame`] prediction
+    /// `PartitionWalker::predict_intra_into_curr_frame` prediction
     /// write that precedes the §7.12.3 step-3 residual merge — the
     /// inter / IntraBC arms produce their prediction through the
     /// §7.11.3 motion-compensation path instead.
@@ -14216,7 +14215,7 @@ pub struct ResidualContext {
     /// (`mode ∈ 0..INTRA_FILTER_MODES`) when the block's luma plane uses
     /// the §7.11.2.3 recursive intra prediction (`use_filter_intra ==
     /// 1`); `None` otherwise. Gates the §7.11.2.1 first dispatch arm in
-    /// [`PartitionWalker::predict_intra_into_curr_frame`]. Luma-only —
+    /// `PartitionWalker::predict_intra_into_curr_frame`. Luma-only —
     /// the chroma planes never run filter-intra.
     pub filter_intra_mode: Option<u8>,
     /// `AvailL` per §5.11.5 — `true` if the block has a decoded
@@ -16016,7 +16015,7 @@ fn count_units_in_frame(unit_size: u32, frame_size: u32) -> u32 {
 }
 
 #[cfg(feature = "encoder")]
-/// Public wrapper over the §5.11.57 [`count_units_in_frame`] helper so
+/// Public wrapper over the §5.11.57 `count_units_in_frame` helper so
 /// the encoder's [`crate::encoder::loop_restoration_write::write_lr`]
 /// driver computes the identical unit-grid extent the decode-walker does.
 #[inline]
@@ -16026,7 +16025,7 @@ pub fn count_units_in_frame_pub(unit_size: u32, frame_size: u32) -> u32 {
 }
 
 #[cfg(feature = "encoder")]
-/// Public wrapper over the §3 [`round2`] helper for the encoder's
+/// Public wrapper over the §3 `round2` helper for the encoder's
 /// §5.11.57 write side.
 #[inline]
 #[must_use]
@@ -37670,7 +37669,7 @@ impl MvStackState {
 /// reads `MotionFieldMvs[ RefFrame[ list ] ][ y8 ][ x8 ]` for each
 /// candidate position; an unprojected slot sentinels as
 /// `[MFMV_INVALID, MFMV_INVALID]` and short-circuits the body
-/// (§7.10.2.6 line "if (candMv[0] == -1 << 15) return").
+/// (§7.10.2.6 line "if (`candMv[0]` == -1 << 15) return").
 ///
 /// [`MotionFieldMvs::new_invalid`] creates a grid sized for the
 /// current frame's `MiRows × MiCols` (with `h8 = MiRows >> 1`,
@@ -39498,7 +39497,7 @@ pub struct CoefficientsReadout {
 /// [`ResidualReadout::tasks`] and, on the `!skip` path, invokes
 /// [`PartitionWalker::coefficients`] per leaf to drive the bitstream
 /// read; the per-TU `coefficients()` outcome is stored alongside in
-/// [`Self::coeffs`]. The `predict_intra` / `predict_palette` /
+/// `Self::coeffs`. The `predict_intra` / `predict_palette` /
 /// `predict_chroma_from_luma` / `reconstruct` sub-routines that
 /// §5.11.35 also calls remain split-off (see [`ResidualReadout`]
 /// docs for the explicit split list).
@@ -39812,7 +39811,7 @@ pub const COMPUTE_PRED_MODE_INTER: u8 = 255;
 /// §5.11.7 `intra_frame_mode_info( )` `use_intrabc` path feeds to
 /// `read_mv( 0 )`. On this arm `compMode` is forced to `NEWMV`, so an
 /// MV difference is *always* coded: the caller passes the returned
-/// predictor to [`write_read_mv`] with `use_intrabc = true` (selecting
+/// predictor to `write_read_mv` with `use_intrabc = true` (selecting
 /// `MvCtx = MV_INTRABC_CONTEXT`), `force_integer_mv = true` and
 /// `allow_high_precision_mv = false` (intra block copy is
 /// integer-only per §5.11.32).

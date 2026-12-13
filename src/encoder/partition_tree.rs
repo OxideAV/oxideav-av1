@@ -2008,7 +2008,7 @@ pub(crate) fn write_partition_symbol(
 /// 4. §5.11.49 `palette_tokens()` via [`write_palette_tokens_plane`]
 ///    (per plane with `PaletteSize{Y,UV} > 0`).
 /// 5. The mirror grid stamps
-///    ([`PartitionWalker::stamp_encoder_block_syntax`]) so subsequent
+///    (`PartitionWalker::stamp_encoder_block_syntax`) so subsequent
 ///    leaves derive their contexts from the same state the decode
 ///    walker observes — including the §5.11.16 else-arm `TxSizes[]` /
 ///    `InterTxSizes[]` fill (bit-silent on the supported

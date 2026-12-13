@@ -79,7 +79,7 @@
 //! equivalent forward 2D dispatcher with shift envelope is a
 //! subsequent arc.
 //!
-//! The roundtrip test [`tests::forward_inverse_roundtrip_zeroes_off_diagonal`]
+//! The roundtrip test `tests::forward_inverse_roundtrip_zeroes_off_diagonal`
 //! verifies the exact diagonal values (`8190` for even columns, `8191`
 //! for odd) and exact zeros off-diagonal for unit-coefficient inputs
 //! at amplitude `4096`.

@@ -846,7 +846,7 @@ pub fn write_skip_mode(
 /// arrays are maintained here. The decoder stamps those grids
 /// itself; an encoder caller typically threads a parallel
 /// [`crate::cdf::PartitionWalker`] purely for the grid stamps and
-/// uses [`crate::cdf::PartitionWalker::seg_pred_ctx`] (or the
+/// uses `crate::cdf::PartitionWalker::seg_pred_ctx` (or the
 /// equivalent neighbour-array lookup) to derive `seg_pred_ctx`.
 ///
 /// [`SegmentationParams`]: crate::uncompressed_header_tail::SegmentationParams
@@ -2348,7 +2348,7 @@ pub fn write_palette_mode_info(
 
 /// `palette_colors_y[]` writer per §5.11.46 (av1-spec p.97-98) —
 /// r262. The luma-plane half of the §5.11.46 palette-entries syntax:
-/// the inverse of [`crate::cdf::read_palette_entries_y`].
+/// the inverse of `crate::cdf::read_palette_entries_y`.
 ///
 /// Spec body (Y arm of §5.11.46, post-`PaletteSizeY` read):
 /// ```text
@@ -2387,7 +2387,7 @@ pub fn write_palette_mode_info(
 /// canonical form). The cache + literal + paletteBits + delta loop
 /// then re-derives the exact L(1) / L(BitDepth) / L(2) / L(paletteBits)
 /// bit stream that, when fed back through
-/// [`crate::cdf::read_palette_entries_y`], reconstructs the same
+/// `crate::cdf::read_palette_entries_y`, reconstructs the same
 /// sorted entries — a property each round-trip test below verifies
 /// directly.
 ///
@@ -2425,7 +2425,7 @@ pub fn write_palette_mode_info(
 ///
 /// On success, the encoder has committed the §5.11.46 luma palette
 /// entries to the bit stream in exact lock-step with the
-/// [`crate::cdf::read_palette_entries_y`] reader.
+/// `crate::cdf::read_palette_entries_y` reader.
 #[allow(clippy::too_many_arguments)]
 pub fn write_palette_entries_y(
     writer: &mut SymbolWriter,
@@ -2595,7 +2595,7 @@ fn pick_palette_extra_bits_y(
 /// `palette_colors_u[]` + `palette_colors_v[]` writer per §5.11.46
 /// (av1-spec p.97-98) — r263. The UV-plane half of the §5.11.46
 /// palette-entries syntax: the inverse of
-/// [`crate::cdf::read_palette_entries_uv`].
+/// `crate::cdf::read_palette_entries_uv`.
 ///
 /// Spec body (UV arms of §5.11.46, post-`PaletteSizeUV` read):
 /// ```text
@@ -2659,7 +2659,7 @@ fn pick_palette_extra_bits_y(
 /// entries are legal here because the U delta loop has no `++` step).
 /// The cache + literal + paletteBits + delta loop then reconstructs the
 /// exact L(1) / L(BitDepth) / L(2) / L(paletteBits) bit stream that,
-/// when fed back through [`crate::cdf::read_palette_entries_uv`],
+/// when fed back through `crate::cdf::read_palette_entries_uv`,
 /// reproduces the same sorted U entries.
 ///
 /// **U paletteBits derivation.** Mirrors the Y picker but with the
@@ -2699,7 +2699,7 @@ fn pick_palette_extra_bits_y(
 ///
 /// On success, the encoder has committed the §5.11.46 UV palette
 /// entries to the bit stream in exact lock-step with the
-/// [`crate::cdf::read_palette_entries_uv`] reader.
+/// `crate::cdf::read_palette_entries_uv` reader.
 #[allow(clippy::too_many_arguments)]
 pub fn write_palette_entries_uv(
     writer: &mut SymbolWriter,
@@ -3313,8 +3313,8 @@ pub fn write_intra_block_mode_info(
 ///
 /// Mirrors the reader path inlined at the §5.11.46 sub-block of
 /// [`crate::cdf::PartitionWalker::decode_intra_block_mode_info`] +
-/// [`crate::cdf::read_palette_entries_y`] +
-/// [`crate::cdf::read_palette_entries_uv`].
+/// `crate::cdf::read_palette_entries_y` +
+/// `crate::cdf::read_palette_entries_uv`.
 ///
 /// Inputs:
 /// * `has_palette_y` — `0` or `1`; `1` triggers the

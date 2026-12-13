@@ -82,7 +82,7 @@
 //!
 //! * §7.11.3.11 — [`wedge_mask`] (COMPOUND_WEDGE) — generates the
 //!   16 × 3-shape wedge mask table on first use via
-//!   [`WedgeMaskCache`], then dispatches per `(bsize, wedge_sign,
+//!   `WedgeMaskCache`, then dispatches per `(bsize, wedge_sign,
 //!   wedge_index)` to a 64 × 64 `MasterMask` slice.
 //! * §7.11.3.12 — [`difference_weight_mask`] (COMPOUND_DIFFWTD) — the
 //!   per-pixel `m = Clip3(0, 64, 38 + Abs(p0 - p1) / 16)` mask the
@@ -96,8 +96,8 @@
 //!   `(subX, subY)` chroma-subsample averaging.
 //! * §7.11.3.15 — [`distance_weights`] (COMPOUND_DISTANCE) — the
 //!   `(FwdWeight, BckWeight)` derivation from two `RefFrames[refList]`
-//!   `OrderHints` deltas via [`Quant_Dist_Weight`] /
-//!   [`Quant_Dist_Lookup`].
+//!   `OrderHints` deltas via `Quant_Dist_Weight` /
+//!   `Quant_Dist_Lookup`.
 //!
 //! And the §7.11.3.1 driver itself — once it lands, the
 //! `block_inter_prediction` leaf is what the driver invokes on the
@@ -3773,8 +3773,7 @@ pub fn get_relative_dist(a: i32, b: i32, order_hint_bits: u32) -> i32 {
 
 /// §7.11.3.15 output: the `(FwdWeight, BckWeight)` pair the
 /// §7.11.3.1 `COMPOUND_DISTANCE` blend combines `preds[0]` and
-/// `preds[1]` with: `Clip1( Round2( FwdWeight * preds[0] + BckWeight
-/// * preds[1], 4 + InterPostRound ) )`.
+/// `preds[1]` with: `Clip1( Round2( FwdWeight * preds[0] + BckWeight * preds[1], 4 + InterPostRound ) )`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DistanceWeights {
     /// `FwdWeight` applied to `preds[0]`. In `3..=13`.
@@ -3875,8 +3874,7 @@ pub fn distance_weights(
 }
 
 /// Apply a `COMPOUND_DISTANCE` blend per av1-spec p.258 line 14408 —
-/// `CurrFrame[plane][y+i][x+j] = Clip1( Round2( FwdWeight * preds[0]
-/// + BckWeight * preds[1], 4 + InterPostRound ) )`.
+/// `CurrFrame[plane][y+i][x+j] = Clip1( Round2( FwdWeight * preds[0] + BckWeight * preds[1], 4 + InterPostRound ) )`.
 ///
 /// Convenience wrapper combining [`distance_weights`] output with the
 /// per-pixel blend. Caller-bug-checked against the same argument set
@@ -4640,7 +4638,7 @@ pub const USE_WARP_GLOBAL: u8 = 2;
 ///   dimensions of the reference frame (the §7.11.3.5 (lastX, lastY)
 ///   derivation re-applies the sub-sampling internally).
 /// * `warp_params` — the 6-entry affine matrix (LocalWarpParams or
-///   gm_params[refFrame] depending on use_warp).
+///   `gm_params[refFrame]` depending on use_warp).
 /// * `inter_round0` / `inter_round1` — `RoundingVars` per §7.11.3.2.
 /// * `pred_stride` — row stride of the `pred` output buffer (≥ w).
 /// * `pred` — output buffer, row-major, length ≥ h * pred_stride.

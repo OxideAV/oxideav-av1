@@ -4,7 +4,7 @@
 //! ([`crate::decoder::SpecDecodeSession`]) onto the packet-to-frame
 //! trait surface.
 //!
-//! The wrapper does not re-implement any decode logic. Each [`Packet`]
+//! The wrapper does not re-implement any decode logic. Each [`Packet`](oxideav_core::Packet)
 //! payload is either
 //!
 //! * a complete IVF v0 buffer (`DKIF` magic — the elementary-stream
@@ -20,16 +20,16 @@
 //! reference-frame store, the cached sequence header, and the per-slot
 //! CDF / motion-field / segment-id state ACROSS packets, so a GOP
 //! split one-temporal-unit-per-packet decodes identically to the same
-//! bytes in one buffer. Recovered [`SpecFrame`]s are queued, and
-//! successive `receive_frame` calls drain that queue one [`VideoFrame`]
+//! bytes in one buffer. Recovered [`SpecFrame`](crate::decoder::SpecFrame)s are queued, and
+//! successive `receive_frame` calls drain that queue one [`VideoFrame`](oxideav_core::VideoFrame)
 //! at a time — returning `Error::NeedMore` while empty and `Error::Eof`
 //! once the stream has been flushed and the queue is exhausted.
 //!
 //! A mid-stream change of the output shape (a new sequence header's
 //! layout / colour signal / picture rate, a new frame size) is
 //! announced in band: `receive_frame` returns one
-//! [`CoreFrame::StreamParams`] event carrying the new
-//! [`Decoder::output_params`] immediately before the first frame of
+//! `CoreFrame::StreamParams` event carrying the new
+//! [`Decoder::output_params`](oxideav_core::Decoder::output_params) immediately before the first frame of
 //! the new shape, after every frame of the old shape (one per change,
 //! never for the first shape; `output_params_generation` moves with
 //! it).

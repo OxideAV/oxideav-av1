@@ -62,7 +62,7 @@
 //!     `tile_size_bytes`, `mi_col_starts`, `mi_row_starts`). The
 //!     non-uniform-spacing path consumes the `ns(maxWidth)` /
 //!     `ns(maxHeight)` `width_in_sbs_minus_1` / `height_in_sbs_minus_1`
-//!     fields via the new [`bitreader::BitReader::ns`] primitive
+//!     fields via the new `bitreader::BitReader::ns` primitive
 //!     (§4.10.7). Tile-content decode (motion vectors, transform /
 //!     quantisation, in-loop filters, film grain) is still out of
 //!     scope. See [`tile_info`].
@@ -2835,7 +2835,7 @@ pub fn encode_av1(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>, Err
 
 /// Codec registration entry point.
 ///
-/// Installs the intra-only [`registry::Av1Decoder`] factory and claims
+/// Installs the intra-only `registry::Av1Decoder` factory and claims
 /// the ISOBMFF `av01` / IVF `AV01` FourCC and Matroska `V_AV1` container
 /// identifiers, making the AV1 decoder reachable through the
 /// `RuntimeContext` / `oxideav-meta::register_all` path. See

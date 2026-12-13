@@ -76,8 +76,7 @@ use crate::qmatrix;
 
 /// Forward quantization — the inverse of [`crate::cdf::dequantize_step1`].
 ///
-/// Given a `coeffs` buffer in row-major order (length `Tx_Width[tx_size]
-/// * Tx_Height[tx_size]`, freshly produced by a forward transform), the
+/// Given a `coeffs` buffer in row-major order (length `Tx_Width[tx_size] * Tx_Height[tx_size]`, freshly produced by a forward transform), the
 /// per-frame [`QuantizerParams`], and the per-block `plane`,
 /// `segment_id`, `plane_tx_type`, `seg_qm_level` selectors, return the
 /// `Quant[]` array a §5.11.39 `coefficients()` writer would emit.

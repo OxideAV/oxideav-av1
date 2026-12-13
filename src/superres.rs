@@ -49,7 +49,7 @@
 //!   `srcX & SUPERRES_SCALE_MASK` value into a filter-phase index.
 //! * [`FILTER_BITS = 7`] — coefficient precision of [`UPSCALE_FILTER`].
 //!
-//! The [`SUPERRES_NUM`] / [`SUPERRES_DENOM_MIN`] / [`SUPERRES_DENOM_BITS`]
+//! The `SUPERRES_NUM` / `SUPERRES_DENOM_MIN` / `SUPERRES_DENOM_BITS`
 //! constants are re-exported from [`crate::frame_header`] because they
 //! belong to §5.9.8 (`superres_params()` bitstream parse).
 //!
@@ -79,7 +79,7 @@
 //!   `upscaledPlaneW > downscaledPlaneW` whenever `use_superres == 1`.
 //!   With `SUPERRES_NUM = 8` and `SuperresDenom ∈ 9..=16` the spec's
 //!   `FrameWidth = (UpscaledWidth * 8 + SuperresDenom/2) / SuperresDenom`
-//!   derivation always satisfies this; we surface a [`UpscaledNotLarger`]
+//!   derivation always satisfies this; we surface a `UpscaledNotLarger`
 //!   error for the caller that hand-builds a context anyway.
 //! * Plane buffers are sized at
 //!   input  = `Round2(FrameHeight, subY) × Round2(FrameWidth, subX)`,

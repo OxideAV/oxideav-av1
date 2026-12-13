@@ -59,12 +59,12 @@
 //! With [`PyramidTuning::primary_ref`] on, every coded frame elects a
 //! §5.9.2 `primary_ref_frame` over the encoder-side §7.20 carry store
 //! (frame-end CDFs / segment ids / gm params per slot — the r423
-//! [`RefSlotCarry`] state): the search runs under the LAST-slot carry
+//! `RefSlotCarry` state): the search runs under the LAST-slot carry
 //! (the interval's low anchor — the frame's most-relevant coded
 //! predecessor), and the committed trees are then replayed bit-exactly
 //! under the nearest-BACKWARD anchor's carry and under the
 //! per-frame-defaults (`PRIMARY_REF_NONE`) state; the smallest total
-//! frame wins ([`InterFrameConfig::alt_primaries`] — a pure-rate
+//! frame wins (`InterFrameConfig::alt_primaries` — a pure-rate
 //! election, the reconstruction is identical by construction).
 //!
 //! Every inter frame keeps the r413 session shape —

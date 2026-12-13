@@ -18,7 +18,7 @@
 //! [`crate::sequence_header::SequenceHeader`] — the same struct the
 //! parser fills — and writes the bitstream form of it. The output
 //! is the **payload** the OBU framer should wrap with
-//! [`crate::encoder::write_obu`] using `obu_type ==
+//! `crate::encoder::write_obu` using `obu_type ==
 //! ObuType::SequenceHeader`. The writer does not emit the OBU header
 //! / `obu_size` itself — that's the framer's responsibility.
 //!
