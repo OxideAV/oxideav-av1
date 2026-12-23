@@ -4,6 +4,11 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- A picture shown again after the sequence header changed bit depth or
+  subsampling is described by the planes it holds, not by the new header
+
 ## [0.1.25](https://github.com/OxideAV/oxideav-av1/compare/v0.1.24...v0.1.25) - 2026-12-13
 
 ### Other

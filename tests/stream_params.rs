@@ -423,6 +423,81 @@ fn arena_frames_skip_the_events() {
     assert_eq!(dec.output_params_generation(), 2);
 }
 
+/// The OBUs of a temporal unit, header and size field included, with
+/// their §5.3.2 `obu_type`.
+fn obus(mut unit: &[u8]) -> Vec<(u8, &[u8])> {
+    let mut out = Vec::new();
+    while let Some(&header) = unit.first() {
+        assert!(header & 2 != 0, "obu_has_size_field");
+        let mut at = 1 + usize::from(header >> 2 & 1);
+        let (mut size, mut shift) = (0usize, 0);
+        loop {
+            let byte = unit[at];
+            at += 1;
+            size |= usize::from(byte & 0x7F) << shift;
+            shift += 7;
+            if byte & 0x80 == 0 {
+                break;
+            }
+        }
+        let (obu, rest) = unit.split_at(at + size);
+        out.push((header >> 3 & 15, obu));
+        unit = rest;
+    }
+    out
+}
+
+/// A damaged stream can put another sequence header in front of a §7.21
+/// `show_existing_frame`: the picture shown was decoded under the old
+/// one, and must be described by the samples it has. Described by the
+/// new header, its 8-bit planes were half as long as a 10-bit consumer
+/// was told.
+#[cfg(feature = "encoder")]
+#[test]
+fn a_picture_shown_under_another_sequence_header_keeps_its_own_format() {
+    let mut p = CodecParameters::video(CodecId::new("av1"));
+    p.width = Some(96);
+    p.height = Some(64);
+    p.pixel_format = Some(PixelFormat::Yuv420P10Le);
+    let mut enc = make_encoder(&p).expect("10-bit encoder");
+    let plane = |w: usize, h: usize| VideoPlane {
+        stride: w * 2,
+        data: [0, 2].repeat(w * h),
+    };
+    enc.send_frame(&Frame::Video(VideoFrame {
+        pts: Some(0),
+        planes: vec![plane(96, 64), plane(48, 32), plane(48, 32)],
+    }))
+    .expect("frame");
+    enc.flush().unwrap();
+    let deep = enc.receive_packet().expect("packet").data;
+    const SEQUENCE_HEADER: u8 = 1;
+    let deep_header = obus(&deep)
+        .into_iter()
+        .find(|(kind, _)| *kind == SEQUENCE_HEADER)
+        .expect("a key frame carries its sequence header")
+        .1;
+
+    let case = CASES.iter().find(|c| c.name == "svt_resize_ra").unwrap();
+    let shown = case.show_existing[0];
+    let mut units = temporal_units(case.name);
+    let mut swapped = Vec::new();
+    for (i, (_, obu)) in obus(&units[shown]).into_iter().enumerate() {
+        if i == 1 {
+            // Behind the temporal delimiter.
+            swapped.extend_from_slice(deep_header);
+        }
+        swapped.extend_from_slice(obu);
+    }
+    units[shown] = swapped;
+    for threads in [1, 2] {
+        // `drain` checks every frame's planes against the description.
+        let items = run(&units[..=shown], threads, true, "sequence header swapped");
+        let frames = items.iter().filter(|i| matches!(i, Item::Video(..)));
+        assert_eq!(frames.count(), shown + 1, "{threads} thread(s)");
+    }
+}
+
 #[cfg(feature = "encoder")]
 /// The encoder's coded size and sequence header are fixed at
 /// construction: a mid-stream input-shape event is `Unsupported`, and
