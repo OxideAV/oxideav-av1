@@ -9889,6 +9889,23 @@ impl TileCdfContext {
     /// et al. (it is a value copy), so adapting it leaves the defaults
     /// untouched for the next tile's `new_from_defaults`.
     pub fn new_from_defaults() -> Self {
+        Self::defaults_value()
+    }
+
+    /// [`Self::new_from_defaults`] followed by
+    /// [`Self::init_coeff_cdfs`]`( base_q_idx )`, on the heap. Out of
+    /// line on purpose: the context is ~16 KiB, and a caller that
+    /// builds it in a local keeps that much stack reserved for its
+    /// whole body (the frame and tile drivers sit under every
+    /// partition recursion).
+    #[inline(never)]
+    pub(crate) fn boxed_for_q(base_q_idx: u8) -> Box<Self> {
+        let mut c = Box::new(Self::defaults_value());
+        c.init_coeff_cdfs(base_q_idx);
+        c
+    }
+
+    fn defaults_value() -> Self {
         // Per §8.3.1 the flat (per-comp, per-bit) defaults are
         // broadcast into a [MV_CONTEXTS][..] / [MV_CONTEXTS][2][..]
         // working set; expand them once here.
@@ -11856,11 +11873,15 @@ pub(crate) fn palette_neighbour_key(
 /// The §5.11.50 process evaluated once for every neighbour triple
 /// with indices in `0..PALETTE_COLORS` (729 entries), by the literal
 /// process at `n = PALETTE_COLORS`.
-pub(crate) fn palette_neighbour_table() -> &'static [PaletteNeighbourEntry; 729] {
-    static TABLE: std::sync::OnceLock<[PaletteNeighbourEntry; 729]> = std::sync::OnceLock::new();
+///
+/// Built straight into heap storage: as an array value the table
+/// (~14 KiB) crossed the stack several times on first use — at
+/// whatever depth the first palette block happened to be coded.
+pub(crate) fn palette_neighbour_table() -> &'static [PaletteNeighbourEntry] {
+    static TABLE: std::sync::OnceLock<Vec<PaletteNeighbourEntry>> = std::sync::OnceLock::new();
     TABLE.get_or_init(|| {
         let nb = |digit: usize| (digit > 0).then(|| (digit - 1) as u8);
-        core::array::from_fn(|key| {
+        let entry = |key: usize| {
             let (l, al, a) = (nb(key / 81), nb(key / 9 % 9), nb(key % 9));
             let pcc = palette_color_context_literal(l, al, a, PALETTE_COLORS)
                 .expect("in-range neighbours");
@@ -11882,7 +11903,8 @@ pub(crate) fn palette_neighbour_table() -> &'static [PaletteNeighbourEntry; 729]
                 #[cfg(feature = "encoder")]
                 ctx: palette_color_ctx(pcc.color_context_hash).map(|c| c as u8),
             }
-        })
+        };
+        (0..729).map(entry).collect()
     })
 }
 
@@ -35753,42 +35775,56 @@ impl PartitionWalker {
         // Helper closure-style call site: every `decode_block( r, c,
         // sz )` in the §5.11.4 pseudocode routes through
         // `decode_block_syntax`.
+        // One out-of-line body for all of them: expanded in place, each
+        // of the 22 call sites below kept its own argument and result
+        // slots, and this function — the decode walk's recursion —
+        // reserved 25 KiB per partition level in an unoptimised build.
+        let db_block = |this: &mut Self,
+                        decoder: &mut crate::symbol_decoder::SymbolDecoder<'_>,
+                        cdfs: &mut TileCdfContext,
+                        br: u32,
+                        bc: u32,
+                        sz: usize|
+         -> Result<(), crate::Error> {
+            this.decode_block_syntax(
+                decoder,
+                cdfs,
+                br,
+                bc,
+                sz,
+                frame_is_intra,
+                subsampling_x,
+                subsampling_y,
+                num_planes,
+                seg_id_pre_skip,
+                segmentation_enabled,
+                seg_skip,
+                last_active_seg_id,
+                lossless_array,
+                coded_lossless,
+                enable_cdef,
+                allow_intrabc,
+                cdef_bits,
+                read_deltas,
+                use_128x128_superblock,
+                delta_q_res,
+                delta_lf_present,
+                delta_lf_multi,
+                mono_chrome,
+                delta_lf_res,
+                allow_screen_content_tools,
+                enable_filter_intra,
+                bit_depth,
+                tx_mode_select,
+                inter_ctx,
+                quant,
+                reduced_tx_set,
+            )
+            .map(|_| ())
+        };
         macro_rules! db {
             ($self:ident, $r:expr_2021, $c:expr_2021, $sz:expr_2021) => {
-                $self.decode_block_syntax(
-                    decoder,
-                    cdfs,
-                    $r,
-                    $c,
-                    $sz,
-                    frame_is_intra,
-                    subsampling_x,
-                    subsampling_y,
-                    num_planes,
-                    seg_id_pre_skip,
-                    segmentation_enabled,
-                    seg_skip,
-                    last_active_seg_id,
-                    lossless_array,
-                    coded_lossless,
-                    enable_cdef,
-                    allow_intrabc,
-                    cdef_bits,
-                    read_deltas,
-                    use_128x128_superblock,
-                    delta_q_res,
-                    delta_lf_present,
-                    delta_lf_multi,
-                    mono_chrome,
-                    delta_lf_res,
-                    allow_screen_content_tools,
-                    enable_filter_intra,
-                    bit_depth,
-                    tx_mode_select,
-                    inter_ctx,
-                    quant,
-                    reduced_tx_set,
-                )?
+                db_block(&mut *$self, &mut *decoder, &mut *cdfs, $r, $c, $sz)?
             };
         }
 

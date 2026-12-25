@@ -4106,11 +4106,7 @@ fn encode_inter_frame_aligned(
             loaded.zero_counts();
             loaded
         }
-        _ => {
-            let mut c = TileCdfContext::new_from_defaults();
-            c.init_coeff_cdfs(base_q_idx);
-            Box::new(c)
-        }
+        _ => TileCdfContext::boxed_for_q(base_q_idx),
     };
 
     // r428 — §5.9.17 delta-q plan: on an UNSEGMENTED lossy frame with
@@ -5051,11 +5047,7 @@ fn encode_inter_frame_aligned(
                         loaded.zero_counts();
                         loaded
                     }
-                    _ => {
-                        let mut c = Box::new(TileCdfContext::new_from_defaults());
-                        c.init_coeff_cdfs(base_q_idx);
-                        c
-                    }
+                    _ => TileCdfContext::boxed_for_q(base_q_idx),
                 }
             };
             let (cand_payloads, cand_cdfs, cand_state) =
@@ -5209,11 +5201,7 @@ fn encode_inter_frame_aligned(
                     loaded.zero_counts();
                     loaded
                 }
-                None => {
-                    let mut c = Box::new(TileCdfContext::new_from_defaults());
-                    c.init_coeff_cdfs(base_q_idx);
-                    c
-                }
+                None => TileCdfContext::boxed_for_q(base_q_idx),
             }
         }
     };
@@ -5959,8 +5947,9 @@ struct PSearchCtx {
     /// their own committed segment instead of the §5.11.9 pred.
     seg_id_pre_skip: bool,
     /// r412 — driver-side write-mirror twin for §7.10.2 MV prediction
-    /// (see the struct docs).
-    mirror: PartitionWalker,
+    /// (see the struct docs). Boxed: the context is built and
+    /// returned by value.
+    mirror: Box<PartitionWalker>,
     /// The §5.9 inter bundle shared with the write pass — the
     /// `find_mv_stack` argument set.
     ip: SyntaxInterFrameParams,
@@ -6082,17 +6071,19 @@ impl PSearchCtx {
             ref_frames[cell * 2] = 0; // INTRA_FRAME pre-fill
             ref_frames[cell * 2 + 1] = -1; // NONE
         }
-        let mirror = PartitionWalker::new(
-            mi_rows,
-            mi_cols,
-            TileGeometry {
-                mi_row_start: 0,
-                mi_row_end: mi_rows,
-                mi_col_start: 0,
-                mi_col_end: mi_cols,
-            },
-        )
-        .ok_or(Error::PartitionWalkOutOfRange)?;
+        let mirror = Box::new(
+            PartitionWalker::new(
+                mi_rows,
+                mi_cols,
+                TileGeometry {
+                    mi_row_start: 0,
+                    mi_row_end: mi_rows,
+                    mi_col_start: 0,
+                    mi_col_end: mi_cols,
+                },
+            )
+            .ok_or(Error::PartitionWalkOutOfRange)?,
+        );
         if ref_dims.len() != refs.len() {
             return Err(Error::PartitionWalkOutOfRange);
         }
@@ -9636,117 +9627,7 @@ fn build_p_search_tree(
     // own driver over the live grids, so the split is exact on both
     // sides.
     if b_size == BLOCK_4X4 {
-        let lambda = lambda_for(&recon.qp);
-        // Group-aligned snapshot rect: a `HasChroma` 4×4 leaf codes
-        // the WHOLE 2×2 group's chroma (§5.11.38 plane residual size
-        // at the lifted origin) — trials must not leak between arms.
-        let (sr, sc) = (r & !1, c & !1);
-        let before = save_region_wh(recon, sr, sc, 2, 2);
-        let m_before = ictx.mirror.snapshot_encoder_stamp_rect(r, c, 1);
-
-        // Candidate A: the fully-searched INTER leaf.
-        let inter_leaf = encode_inter_leaf(
-            r,
-            c,
-            b_size,
-            input,
-            recon,
-            ictx,
-            (model == RateModel::Twin).then_some((&*twin, params)),
-        )?;
-        ictx.stamp_leaf(
-            &inter_leaf,
-            r,
-            c,
-            b_size,
-            ictx.seg_lossless(inter_leaf.segment_id),
-        );
-        let d_inter = region_distortion_wh(
-            recon,
-            &crate::encoder::key_frame::SourceView::whole(input),
-            sr,
-            sc,
-            2,
-            2,
-        );
-        let h_rate_inter = p_leaf_rate(&inter_leaf);
-        let node_inter = SyntaxNode::Leaf(Box::new(inter_leaf));
-        let mut twin_inter = twin.clone();
-        let cost_inter = twin_inter.commit_subtree(&node_inter, r, c, b_size, params)?;
-        let score_inter = match model {
-            RateModel::Twin => score256(d_inter, lambda, cost_inter),
-            RateModel::Heuristic => score256(d_inter, lambda, h_rate_inter * 256),
-        };
-        let after_inter = save_region_wh(recon, sr, sc, 2, 2);
-        let m_after_inter = ictx.mirror.snapshot_encoder_stamp_rect(r, c, 1);
-        restore_region(recon, sr, sc, &before);
-        ictx.mirror.restore_encoder_stamp_rect(&m_before);
-
-        // Candidate B: the §5.11.22 INTRA leaf (the KEY driver's 4×4
-        // arm — group-chroma coding on the `HasChroma` SE cell).
-        let intra_leaf = encode_intra_candidate(
-            r,
-            c,
-            b_size,
-            input,
-            recon,
-            ictx,
-            (model == RateModel::Twin).then_some((&*twin, params)),
-        )?;
-        ictx.stamp_leaf(
-            &intra_leaf,
-            r,
-            c,
-            b_size,
-            ictx.seg_lossless(intra_leaf.segment_id),
-        );
-        let d_intra = region_distortion_wh(
-            recon,
-            &crate::encoder::key_frame::SourceView::whole(input),
-            sr,
-            sc,
-            2,
-            2,
-        );
-        let h_rate_intra = p_leaf_rate(&intra_leaf);
-        let node_intra = SyntaxNode::Leaf(Box::new(intra_leaf));
-        let mut twin_intra = twin.clone();
-        let cost_intra = twin_intra.commit_subtree(&node_intra, r, c, b_size, params)?;
-        let score_intra = match model {
-            RateModel::Twin => score256(d_intra, lambda, cost_intra),
-            RateModel::Heuristic => score256(d_intra, lambda, h_rate_intra * 256),
-        };
-
-        if score_inter <= score_intra {
-            restore_region(recon, sr, sc, &after_inter);
-            ictx.mirror.restore_encoder_stamp_rect(&m_after_inter);
-            let SyntaxNode::Leaf(inter_leaf) = &node_inter else {
-                unreachable!("candidate A is a leaf");
-            };
-            // Re-stamp the inter winner's mirror footprint (the intra
-            // trial overwrote the mi cell); the driver grids already
-            // hold the winner's stamps ([`encode_inter_leaf`]'s
-            // final-predict guarantee — candidate B never touches
-            // them).
-            ictx.stamp_leaf(
-                inter_leaf,
-                r,
-                c,
-                b_size,
-                ictx.seg_lossless(inter_leaf.segment_id),
-            );
-            *twin = twin_inter;
-            return Ok((node_inter, cost_inter));
-        }
-        // Driver-grid intra stamps for the committed winner: a later
-        // group cell's §5.11.33 `someUseIntra` scan must see
-        // `RefFrames[ .. ][ 0 ] == INTRA_FRAME` here.
-        let SyntaxNode::Leaf(intra_leaf) = &node_intra else {
-            unreachable!("candidate B is a leaf");
-        };
-        ictx.stamp_intra_leaf_grids(r, c, b_size, intra_leaf.y_mode);
-        *twin = twin_intra;
-        return Ok((node_intra, cost_intra));
+        return p_search_leaf_4x4(r, c, b_size, input, recon, ictx, twin, params, model);
     }
     let n4 = NUM_4X4_BLOCKS_WIDE[b_size] as u32;
     let half = n4 >> 1;
@@ -9781,6 +9662,263 @@ fn build_p_search_tree(
         return Ok((SyntaxNode::Split(children), cost));
     }
 
+    // Candidates A, B, D..K — every non-split shape — run in their own
+    // frame; only the winner's record stays alive across the split
+    // recursion below.
+    let leafish = p_search_leafish(r, c, b_size, input, recon, ictx, twin, params, model)?;
+    let lambda = leafish.lambda;
+    let score_of = |d: u64, cost256: u64, h_rate: u64| -> u64 {
+        match model {
+            RateModel::Twin => score256(d, lambda, cost256),
+            RateModel::Heuristic => score256(d, lambda, h_rate * 256),
+        }
+    };
+
+    // Candidate C: PARTITION_SPLIT into four recursively-searched
+    // quadrants (NW/NE/SW/SE dispatch order — the mirror currently
+    // holds the pre-node state, so each child's §7.10.2 scan sees its
+    // earlier siblings' committed stamps exactly as the write pass
+    // will; the twin fork enters each child holding the SPLIT arm +
+    // earlier siblings' symbols, exactly like the writer).
+    let mut twin_split = twin.clone();
+    let mut cost_split =
+        twin_split.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
+    let (nw, c0) = build_p_search_tree(
+        r,
+        c,
+        sub,
+        input,
+        recon,
+        ictx,
+        &mut twin_split,
+        params,
+        model,
+    )?;
+    let (ne, c1) = build_p_search_tree(
+        r,
+        c + half,
+        sub,
+        input,
+        recon,
+        ictx,
+        &mut twin_split,
+        params,
+        model,
+    )?;
+    let (sw, c2) = build_p_search_tree(
+        r + half,
+        c,
+        sub,
+        input,
+        recon,
+        ictx,
+        &mut twin_split,
+        params,
+        model,
+    )?;
+    let (se, c3) = build_p_search_tree(
+        r + half,
+        c + half,
+        sub,
+        input,
+        recon,
+        ictx,
+        &mut twin_split,
+        params,
+        model,
+    )?;
+    cost_split += c0 + c1 + c2 + c3;
+    let children = [Box::new(nw), Box::new(ne), Box::new(sw), Box::new(se)];
+    let d_split = region_distortion(
+        recon,
+        &crate::encoder::key_frame::SourceView::whole(input),
+        r,
+        c,
+        n4 as usize,
+    );
+    let h_rate_split = children.iter().map(|ch| p_tree_rate(ch)).sum::<u64>() + 4;
+    let score_split = score_of(d_split, cost_split, h_rate_split);
+
+    if leafish.score <= score_split {
+        let leafish = *leafish;
+        restore_region(recon, r, c, &leafish.region);
+        ictx.mirror.restore_encoder_stamp_rect(&leafish.mirror);
+        ictx.restore_grids_rect(&leafish.grids);
+        *twin = leafish.twin;
+        Ok((leafish.node, leafish.cost))
+    } else {
+        *twin = twin_split;
+        Ok((SyntaxNode::Split(children), cost_split))
+    }
+}
+
+/// The non-split winner of one [`build_p_search_tree`] node: the
+/// best of the single INTER leaf, the single INTRA leaf and every
+/// asymmetric §5.11.4 shape, with the reconstruction / mirror / grid
+/// state and the twin fork it leaves behind. Held on the heap while
+/// the node recurses into its `PARTITION_SPLIT` quadrants, so a
+/// recursion level keeps a pointer rather than the candidates'
+/// working state on the stack.
+struct PLeafish {
+    node: SyntaxNode,
+    region: RegionSnapshot,
+    mirror: crate::cdf::EncoderStampSnapshot,
+    grids: DriverGridSnapshot,
+    score: u64,
+    twin: RateTwin,
+    cost: u64,
+    /// The node's `λ` (read before any trial ran).
+    lambda: u64,
+}
+
+/// The `BLOCK_4X4` node of [`build_p_search_tree`] (see there).
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn p_search_leaf_4x4(
+    r: u32,
+    c: u32,
+    b_size: usize,
+    input: &YuvFrame,
+    recon: &mut ReconState,
+    ictx: &mut PSearchCtx,
+    twin: &mut RateTwin,
+    params: &SyntaxFrameParams,
+    model: RateModel,
+) -> Result<(SyntaxNode, u64), Error> {
+    let lambda = lambda_for(&recon.qp);
+    // Group-aligned snapshot rect: a `HasChroma` 4×4 leaf codes
+    // the WHOLE 2×2 group's chroma (§5.11.38 plane residual size
+    // at the lifted origin) — trials must not leak between arms.
+    let (sr, sc) = (r & !1, c & !1);
+    let before = save_region_wh(recon, sr, sc, 2, 2);
+    let m_before = ictx.mirror.snapshot_encoder_stamp_rect(r, c, 1);
+
+    // Candidate A: the fully-searched INTER leaf.
+    let inter_leaf = encode_inter_leaf(
+        r,
+        c,
+        b_size,
+        input,
+        recon,
+        ictx,
+        (model == RateModel::Twin).then_some((&*twin, params)),
+    )?;
+    ictx.stamp_leaf(
+        &inter_leaf,
+        r,
+        c,
+        b_size,
+        ictx.seg_lossless(inter_leaf.segment_id),
+    );
+    let d_inter = region_distortion_wh(
+        recon,
+        &crate::encoder::key_frame::SourceView::whole(input),
+        sr,
+        sc,
+        2,
+        2,
+    );
+    let h_rate_inter = p_leaf_rate(&inter_leaf);
+    let node_inter = SyntaxNode::Leaf(Box::new(inter_leaf));
+    let mut twin_inter = twin.clone();
+    let cost_inter = twin_inter.commit_subtree(&node_inter, r, c, b_size, params)?;
+    let score_inter = match model {
+        RateModel::Twin => score256(d_inter, lambda, cost_inter),
+        RateModel::Heuristic => score256(d_inter, lambda, h_rate_inter * 256),
+    };
+    let after_inter = save_region_wh(recon, sr, sc, 2, 2);
+    let m_after_inter = ictx.mirror.snapshot_encoder_stamp_rect(r, c, 1);
+    restore_region(recon, sr, sc, &before);
+    ictx.mirror.restore_encoder_stamp_rect(&m_before);
+
+    // Candidate B: the §5.11.22 INTRA leaf (the KEY driver's 4×4
+    // arm — group-chroma coding on the `HasChroma` SE cell).
+    let intra_leaf = encode_intra_candidate(
+        r,
+        c,
+        b_size,
+        input,
+        recon,
+        ictx,
+        (model == RateModel::Twin).then_some((&*twin, params)),
+    )?;
+    ictx.stamp_leaf(
+        &intra_leaf,
+        r,
+        c,
+        b_size,
+        ictx.seg_lossless(intra_leaf.segment_id),
+    );
+    let d_intra = region_distortion_wh(
+        recon,
+        &crate::encoder::key_frame::SourceView::whole(input),
+        sr,
+        sc,
+        2,
+        2,
+    );
+    let h_rate_intra = p_leaf_rate(&intra_leaf);
+    let node_intra = SyntaxNode::Leaf(Box::new(intra_leaf));
+    let mut twin_intra = twin.clone();
+    let cost_intra = twin_intra.commit_subtree(&node_intra, r, c, b_size, params)?;
+    let score_intra = match model {
+        RateModel::Twin => score256(d_intra, lambda, cost_intra),
+        RateModel::Heuristic => score256(d_intra, lambda, h_rate_intra * 256),
+    };
+
+    if score_inter <= score_intra {
+        restore_region(recon, sr, sc, &after_inter);
+        ictx.mirror.restore_encoder_stamp_rect(&m_after_inter);
+        let SyntaxNode::Leaf(inter_leaf) = &node_inter else {
+            unreachable!("candidate A is a leaf");
+        };
+        // Re-stamp the inter winner's mirror footprint (the intra
+        // trial overwrote the mi cell); the driver grids already
+        // hold the winner's stamps ([`encode_inter_leaf`]'s
+        // final-predict guarantee — candidate B never touches
+        // them).
+        ictx.stamp_leaf(
+            inter_leaf,
+            r,
+            c,
+            b_size,
+            ictx.seg_lossless(inter_leaf.segment_id),
+        );
+        *twin = twin_inter;
+        return Ok((node_inter, cost_inter));
+    }
+    // Driver-grid intra stamps for the committed winner: a later
+    // group cell's §5.11.33 `someUseIntra` scan must see
+    // `RefFrames[ .. ][ 0 ] == INTRA_FRAME` here.
+    let SyntaxNode::Leaf(intra_leaf) = &node_intra else {
+        unreachable!("candidate B is a leaf");
+    };
+    ictx.stamp_intra_leaf_grids(r, c, b_size, intra_leaf.y_mode);
+    *twin = twin_intra;
+    Ok((node_intra, cost_intra))
+}
+
+/// Candidates A, B and D..K of a fully-inside [`build_p_search_tree`]
+/// node (everything but `PARTITION_SPLIT`). Leaves the reconstruction,
+/// the mirror and the driver grids in their pre-node state and `twin`
+/// untouched; the winner's state travels in the returned record.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn p_search_leafish(
+    r: u32,
+    c: u32,
+    b_size: usize,
+    input: &YuvFrame,
+    recon: &mut ReconState,
+    ictx: &mut PSearchCtx,
+    twin: &RateTwin,
+    params: &SyntaxFrameParams,
+    model: RateModel,
+) -> Result<Box<PLeafish>, Error> {
+    let n4 = NUM_4X4_BLOCKS_WIDE[b_size] as u32;
+    let half = n4 >> 1;
+    let sub = crate::cdf::partition_subsize(crate::cdf::PARTITION_SPLIT, b_size)
+        .ok_or(Error::PartitionWalkOutOfRange)?;
     let lambda = lambda_for(&recon.qp);
     let before = save_region(recon, r, c, n4 as usize);
     // r412: the driver mirror follows the same trial / rollback
@@ -9812,7 +9950,7 @@ fn build_p_search_tree(
         input,
         recon,
         ictx,
-        (model == RateModel::Twin).then_some((&*twin, params)),
+        (model == RateModel::Twin).then_some((twin, params)),
     )?;
     ictx.stamp_leaf(
         &inter_leaf,
@@ -9850,7 +9988,7 @@ fn build_p_search_tree(
         input,
         recon,
         ictx,
-        (model == RateModel::Twin).then_some((&*twin, params)),
+        (model == RateModel::Twin).then_some((twin, params)),
     )?;
     ictx.stamp_leaf(
         &intra_leaf,
@@ -10074,91 +10212,17 @@ fn build_p_search_tree(
         ictx.mirror.restore_encoder_stamp_rect(&m_before);
         ictx.restore_grids_rect(&g_before);
     }
-    let (
-        node_leafish,
-        after_leafish,
-        m_after_leafish,
-        g_after_leafish,
-        score_leafish,
-        twin_leafish,
-        cost_leafish,
-    ) = best_node;
-
-    // Candidate C: PARTITION_SPLIT into four recursively-searched
-    // quadrants (NW/NE/SW/SE dispatch order — the mirror currently
-    // holds the pre-node state, so each child's §7.10.2 scan sees its
-    // earlier siblings' committed stamps exactly as the write pass
-    // will; the twin fork enters each child holding the SPLIT arm +
-    // earlier siblings' symbols, exactly like the writer).
-    let mut twin_split = twin.clone();
-    let mut cost_split =
-        twin_split.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
-    let (nw, c0) = build_p_search_tree(
-        r,
-        c,
-        sub,
-        input,
-        recon,
-        ictx,
-        &mut twin_split,
-        params,
-        model,
-    )?;
-    let (ne, c1) = build_p_search_tree(
-        r,
-        c + half,
-        sub,
-        input,
-        recon,
-        ictx,
-        &mut twin_split,
-        params,
-        model,
-    )?;
-    let (sw, c2) = build_p_search_tree(
-        r + half,
-        c,
-        sub,
-        input,
-        recon,
-        ictx,
-        &mut twin_split,
-        params,
-        model,
-    )?;
-    let (se, c3) = build_p_search_tree(
-        r + half,
-        c + half,
-        sub,
-        input,
-        recon,
-        ictx,
-        &mut twin_split,
-        params,
-        model,
-    )?;
-    cost_split += c0 + c1 + c2 + c3;
-    let children = [Box::new(nw), Box::new(ne), Box::new(sw), Box::new(se)];
-    let d_split = region_distortion(
-        recon,
-        &crate::encoder::key_frame::SourceView::whole(input),
-        r,
-        c,
-        n4 as usize,
-    );
-    let h_rate_split = children.iter().map(|ch| p_tree_rate(ch)).sum::<u64>() + 4;
-    let score_split = score_of(d_split, cost_split, h_rate_split);
-
-    if score_leafish <= score_split {
-        restore_region(recon, r, c, &after_leafish);
-        ictx.mirror.restore_encoder_stamp_rect(&m_after_leafish);
-        ictx.restore_grids_rect(&g_after_leafish);
-        *twin = twin_leafish;
-        Ok((node_leafish, cost_leafish))
-    } else {
-        *twin = twin_split;
-        Ok((SyntaxNode::Split(children), cost_split))
-    }
+    let (node, region, mirror, grids, score, twin, cost) = best_node;
+    Ok(Box::new(PLeafish {
+        node,
+        region,
+        mirror,
+        grids,
+        score,
+        twin,
+        cost,
+        lambda,
+    }))
 }
 
 // ---------------------------------------------------------------------
@@ -10870,6 +10934,89 @@ fn build_p_bounded_tree(
         return Ok((SyntaxNode::Split(children), cost));
     }
 
+    // The leaf candidates run in their own frame; only the running
+    // best's record stays alive across the split recursion.
+    let (best, try_split) =
+        match p_bounded_leaf_candidates(r, c, b_size, input, recon, ictx, twin, params)? {
+            PBoundedNonSplit::Final(node, cost) => return Ok((node, cost)),
+            PBoundedNonSplit::Best(best, try_split) => (best, try_split),
+        };
+    let lambda = best.lambda;
+    let src = crate::encoder::key_frame::SourceView::whole(input);
+
+    if try_split {
+        // Candidate C: PARTITION_SPLIT, abandoned once the children
+        // coded so far already cost more than the best leaf.
+        let mut cost_split =
+            twin.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
+        let mut kids: Vec<Box<SyntaxNode>> = Vec::with_capacity(4);
+        let mut d_part = 0u64;
+        let mut abandoned = false;
+        for (qi, (qr, qc)) in quads.into_iter().enumerate() {
+            let (node, cq) = build_p_bounded_tree(qr, qc, sub, input, recon, ictx, twin, params)?;
+            cost_split += cq;
+            kids.push(Box::new(node));
+            d_part += region_distortion(recon, &src, qr, qc, half as usize);
+            if qi < 3 && score256(d_part, lambda, cost_split) >= best.score {
+                abandoned = true;
+                break;
+            }
+        }
+        if !abandoned && score256(d_part, lambda, cost_split) < best.score {
+            let children: [Box<SyntaxNode>; 4] = kids
+                .try_into()
+                .map_err(|_| Error::PartitionWalkOutOfRange)?;
+            return Ok((SyntaxNode::Split(children), cost_split));
+        }
+    }
+    restore_region(recon, r, c, &best.region);
+    ictx.mirror.restore_encoder_stamp_rect(&best.mirror);
+    ictx.restore_grids_rect(&best.grids);
+    twin.restore(&best.twin);
+    Ok((best.node, best.cost))
+}
+
+/// The best leaf of one [`build_p_bounded_tree`] node with the
+/// reconstruction / mirror / grid / twin state it leaves behind. Held
+/// on the heap while the node recurses into its `PARTITION_SPLIT`
+/// quadrants (see [`PLeafish`]).
+struct PBoundedBest {
+    node: SyntaxNode,
+    region: RegionSnapshot,
+    mirror: crate::cdf::EncoderStampSnapshot,
+    grids: DriverGridSnapshot,
+    twin: crate::encoder::rate_twin::TwinScope,
+    score: u64,
+    cost: u64,
+    /// The node's `λ` (read before any trial ran).
+    lambda: u64,
+}
+
+/// Outcome of [`p_bounded_leaf_candidates`].
+enum PBoundedNonSplit {
+    /// The inter leaf settled the node: the reconstruction, the
+    /// mirror, the grids and the twin hold it.
+    Final(SyntaxNode, u64),
+    /// The best leaf and whether the split is worth trying; every
+    /// piece of state is back in the pre-node shape.
+    Best(Box<PBoundedBest>, bool),
+}
+
+/// The inter leaf and (where its gate opens) the intra leaf of a
+/// fully-inside [`build_p_bounded_tree`] node.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn p_bounded_leaf_candidates(
+    r: u32,
+    c: u32,
+    b_size: usize,
+    input: &YuvFrame,
+    recon: &mut ReconState,
+    ictx: &mut PSearchCtx,
+    twin: &mut RateTwin,
+    params: &SyntaxFrameParams,
+) -> Result<PBoundedNonSplit, Error> {
+    let n4 = NUM_4X4_BLOCKS_WIDE[b_size] as u32;
     let lim = ictx.limits;
     let lambda = lambda_for(&recon.qp);
     let src = crate::encoder::key_frame::SourceView::whole(input);
@@ -10938,7 +11085,7 @@ fn build_p_bounded_tree(
             }
         });
     if !try_split && !try_intra {
-        return Ok((node_inter, cost_inter));
+        return Ok(PBoundedNonSplit::Final(node_inter, cost_inter));
     }
 
     type Kept = (
@@ -10996,38 +11143,20 @@ fn build_p_bounded_tree(
         ictx.restore_grids_rect(&g_before);
         twin.restore(&origin);
     }
-
-    if try_split {
-        // Candidate C: PARTITION_SPLIT, abandoned once the children
-        // coded so far already cost more than the best leaf.
-        let mut cost_split =
-            twin.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
-        let mut kids: Vec<Box<SyntaxNode>> = Vec::with_capacity(4);
-        let mut d_part = 0u64;
-        let mut abandoned = false;
-        for (qi, (qr, qc)) in quads.into_iter().enumerate() {
-            let (node, cq) = build_p_bounded_tree(qr, qc, sub, input, recon, ictx, twin, params)?;
-            cost_split += cq;
-            kids.push(Box::new(node));
-            d_part += region_distortion(recon, &src, qr, qc, half as usize);
-            if qi < 3 && score256(d_part, lambda, cost_split) >= best.5 {
-                abandoned = true;
-                break;
-            }
-        }
-        if !abandoned && score256(d_part, lambda, cost_split) < best.5 {
-            let children: [Box<SyntaxNode>; 4] = kids
-                .try_into()
-                .map_err(|_| Error::PartitionWalkOutOfRange)?;
-            return Ok((SyntaxNode::Split(children), cost_split));
-        }
-    }
-    let (node, after, m_after, g_after, t_after, _, cost) = best;
-    restore_region(recon, r, c, &after);
-    ictx.mirror.restore_encoder_stamp_rect(&m_after);
-    ictx.restore_grids_rect(&g_after);
-    twin.restore(&t_after);
-    Ok((node, cost))
+    let (node, region, mirror, grids, twin_scope, score, cost) = best;
+    Ok(PBoundedNonSplit::Best(
+        Box::new(PBoundedBest {
+            node,
+            region,
+            mirror,
+            grids,
+            twin: twin_scope,
+            score,
+            cost,
+            lambda,
+        }),
+        try_split,
+    ))
 }
 
 #[cfg(test)]

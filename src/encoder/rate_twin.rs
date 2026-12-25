@@ -85,7 +85,12 @@ pub(crate) fn score256(distortion: u64, lambda: u64, rate_bits256: u64) -> u64 {
 /// whole twin.
 #[derive(Debug, Clone)]
 pub(crate) struct RateTwin {
-    inner: RefCell<TwinInner>,
+    /// On the heap: the partition searches hold several forks of the
+    /// twin per recursion level (one per candidate shape plus the
+    /// running best), and the adapted CDF tables alone are ~15 KiB —
+    /// inline, a single level of the exhaustive P search reserved
+    /// about 300 KiB of stack in an unoptimised build.
+    inner: Box<RefCell<TwinInner>>,
     disable_cdf_update: bool,
 }
 
@@ -121,12 +126,12 @@ impl RateTwin {
         writer: &SymbolWriter,
     ) -> Self {
         Self {
-            inner: RefCell::new(TwinInner {
+            inner: Box::new(RefCell::new(TwinInner {
                 cdfs: cdfs.clone(),
                 state: state.clone(),
                 range: writer.range(),
                 spare_scope: None,
-            }),
+            })),
             disable_cdf_update: writer.disable_cdf_update(),
         }
     }

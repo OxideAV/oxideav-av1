@@ -1468,9 +1468,7 @@ fn decode_frame_spec_tiles(
         loaded.zero_counts();
         loaded
     } else {
-        let mut c = TileCdfContext::new_from_defaults();
-        c.init_coeff_cdfs(qp.base_q_idx);
-        Box::new(c)
+        TileCdfContext::boxed_for_q(qp.base_q_idx)
     };
 
     // §5.11.2 decode_tile() per tile, in tile order — each tile gets a
@@ -1601,7 +1599,7 @@ fn decode_frame_spec_tiles(
             let mut decoder =
                 SymbolDecoder::init_symbol(&tile.bytes, tile.bytes.len(), fh.disable_cdf_update)?;
             decoder.record_tape(tile.bytes.len() * 2);
-            let mut cdfs = frame_start_cdfs.as_ref().clone();
+            let mut cdfs = frame_start_cdfs.clone();
             local.decode_tile_syntax_with_lr(
                 &mut decoder,
                 &mut cdfs,
@@ -1624,7 +1622,7 @@ fn decode_frame_spec_tiles(
                 mf_refs: Vec::with_capacity(n),
                 mf_mvs: Vec::with_capacity(n * 2),
                 segment_ids: Vec::with_capacity(n),
-                cdfs: Box::new(cdfs),
+                cdfs,
                 tape,
             };
             let (raw_refs, raw_mvs, segs) = (local.ref_frames(), local.mvs(), local.segment_ids());
@@ -1765,7 +1763,7 @@ fn decode_frame_spec_tiles(
                 if parse_only {
                     decoder.record_tape(tile.bytes.len() * 2);
                 }
-                let mut cdfs = frame_start_cdfs.as_ref().clone();
+                let mut cdfs = frame_start_cdfs.clone();
                 local.decode_tile_syntax_with_lr(
                     &mut decoder,
                     &mut cdfs,
@@ -1775,7 +1773,7 @@ fn decode_frame_spec_tiles(
                     &quant,
                     dq.delta_q_present,
                 )?;
-                Ok((local, Box::new(cdfs), decoder.take_tape()))
+                Ok((local, cdfs, decoder.take_tape()))
             };
         let mut first_err: Option<Error> = None;
         std::thread::scope(|scope| {
@@ -1937,7 +1935,7 @@ fn decode_frame_spec_tiles(
                         fh.disable_cdf_update,
                     )?,
                 };
-                let mut cdfs = frame_start_cdfs.as_ref().clone();
+                let mut cdfs = frame_start_cdfs.clone();
                 local.decode_tile_syntax_with_lr(
                     &mut decoder,
                     &mut cdfs,
@@ -1947,7 +1945,7 @@ fn decode_frame_spec_tiles(
                     &quant,
                     dq.delta_q_present,
                 )?;
-                Ok(Box::new(cdfs))
+                Ok(cdfs)
             };
         // A worker's walker travels to the stitching thread with each
         // finished tile and comes back for the next one, so a tile's
@@ -2098,7 +2096,7 @@ fn decode_frame_spec_tiles(
         if parse_only {
             decoder.record_tape(tile.bytes.len() * 2);
         }
-        let mut cdfs = frame_start_cdfs.as_ref().clone();
+        let mut cdfs = frame_start_cdfs.clone();
         // The rows of a tile row are complete across the frame once its
         // last tile column has walked them.
         let last_col = tile_col + 1 == ti.tile_cols;
@@ -2119,7 +2117,7 @@ fn decode_frame_spec_tiles(
             recorded.push(decoder.take_tape());
         }
         if !fh.disable_frame_end_update_cdf && tile_num as u32 == ti.context_update_tile_id {
-            end_cdfs = Some(Box::new(cdfs));
+            end_cdfs = Some(cdfs);
         }
     }
     // The tile walk is over: its extra worker turns go back.

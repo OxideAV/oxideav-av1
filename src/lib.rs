@@ -1599,6 +1599,9 @@ pub mod transform;
 #[doc(hidden)]
 pub mod uncompressed_header_tail;
 
+#[cfg(all(test, feature = "decoder", feature = "encoder"))]
+mod stack_budget;
+
 #[doc(hidden)]
 pub use cdf::{
     ADJUSTED_TX_SIZE, ADST_ADST, ADST_DCT, ADST_FLIPADST, BLOCK_4X4, BLOCK_4X8, BLOCK_4X16,

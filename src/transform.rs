@@ -763,7 +763,11 @@ fn inverse_dct_lanes<const L: usize, const N: usize>(io: &mut [[i64; L]; N], r: 
 /// zero); `rect_scale` applies the §7.13.3 `Round2( T[ j ] * 2896, 12
 /// )` pre-scale of the 2:1 rectangles. `residual` arrives zeroed.
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
+// Forced inlining only in optimised builds: an unoptimised build gives
+// every inlined instance its own stack slots in the caller, and the
+// dispatcher above holds one instance per block width.
+#[cfg_attr(not(debug_assertions), inline(always))]
+#[cfg_attr(debug_assertions, inline)]
 fn dct_row_pass<const L: usize, const N: usize>(
     dequant: &[i64],
     residual: &mut [i64],
@@ -802,7 +806,8 @@ fn dct_row_pass<const L: usize, const N: usize>(
 
 /// The §7.13.3 column pass for the DCT column kernels, `L` columns at
 /// a time, in place over `residual` (`Round2( T[ i ], colShift )`).
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
+#[cfg_attr(debug_assertions, inline)]
 fn dct_column_pass<const L: usize, const N: usize>(
     residual: &mut [i64],
     w: usize,
