@@ -386,7 +386,7 @@ pub fn encode_key_frame_yuv420_with_q_sr_forced(
         qm: true,
         ..KeyExtras::default()
     };
-    let (k, _) = encode_key_frame_superres_arm(
+    let (k, _) = *encode_key_frame_superres_arm(
         &wide,
         base_q_idx,
         RateModel::Twin,
@@ -1447,7 +1447,8 @@ pub(crate) fn encode_key_frame_yuv_full(
     if input.width.is_multiple_of(8) && input.height.is_multiple_of(8) {
         return encode_key_frame_yuv_full_aligned(
             input, base_q_idx, model, alt_q, exact_mask, cdef, cdef_units, lr, extras,
-        );
+        )
+        .map(|out| *out);
     }
     // r460 — ANY extent: the picture is replicated out to the §5.9.5
     // mi grid (the decoder reconstructs every mi block in full, so the
@@ -1472,7 +1473,7 @@ pub(crate) fn encode_key_frame_yuv_full(
     let mut ex = *extras;
     ex.coded_size = Some((input.width, input.height));
     ex.superres_elect = false;
-    let (mut k, carry) = encode_key_frame_yuv_full_aligned(
+    let (mut k, carry) = *encode_key_frame_yuv_full_aligned(
         &padded, base_q_idx, model, alt_q, exact_mask, cdef, cdef_units, lr, &ex,
     )?;
     let crop = |src: &[u16], sw: u32, w: u32, h: u32| -> Vec<u16> {
@@ -1492,6 +1493,16 @@ pub(crate) fn encode_key_frame_yuv_full(
     Ok((k, carry))
 }
 
+/// One coded intra frame with the §7.20 reference state it leaves
+/// behind. The dispatchers below hand it around boxed: each holds
+/// several candidate outcomes at once (the plain arm, the superres /
+/// quantiser-matrix / delta-q arms), and inline the pair is ~1.4 KiB
+/// per slot under every partition recursion.
+pub(crate) type KeyFrameOut = (
+    EncodedKeyFrameYuv,
+    crate::encoder::inter_frame::RefSlotCarry,
+);
+
 /// The aligned-extent core behind [`encode_key_frame_yuv_full`]
 /// (`input` a multiple of 8 per axis — the pre-r460 contract).
 #[allow(clippy::too_many_arguments)]
@@ -1505,13 +1516,7 @@ pub(crate) fn encode_key_frame_yuv_full_aligned(
     cdef_units: bool,
     lr: bool,
     extras: &KeyExtras<'_>,
-) -> Result<
-    (
-        EncodedKeyFrameYuv,
-        crate::encoder::inter_frame::RefSlotCarry,
-    ),
-    Error,
-> {
+) -> Result<Box<KeyFrameOut>, Error> {
     input.validate()?;
     // r441 — §5.9.8 SUPERRES election (stage 0, outermost): on an
     // unsegmented lossy single-tile KEY frame inside the measured win
@@ -1714,10 +1719,7 @@ pub(crate) fn encode_key_frame_yuv_full_aligned(
         search: extras.search,
     };
     let lambda = lambda_for(&QuantizerParams::neutral(base_q_idx, input.bit_depth));
-    type KeyOut = (
-        EncodedKeyFrameYuv,
-        crate::encoder::inter_frame::RefSlotCarry,
-    );
+    type KeyOut = KeyFrameOut;
     // r444 — on an armed §5.9.8 pair the core returns its
     // reconstruction at the UPSCALED extent (LR runs there per §7.4),
     // so the stage elections score against the ORIGINAL source — the
@@ -1843,13 +1845,7 @@ pub(crate) fn encode_key_frame_superres_arm(
     lr: bool,
     extras: &KeyExtras<'_>,
     denom: u32,
-) -> Result<
-    (
-        EncodedKeyFrameYuv,
-        crate::encoder::inter_frame::RefSlotCarry,
-    ),
-    Error,
-> {
+) -> Result<Box<KeyFrameOut>, Error> {
     let wd = crate::encoder::superres_elect::superres_coded_width(input.width, denom);
     let down = crate::encoder::superres_elect::downscale_width(input, wd);
     let mut ex = *extras;
@@ -1876,13 +1872,7 @@ fn encode_key_frame_yuv_core(
     cdef_units: bool,
     lr: bool,
     extras: &KeyExtras<'_>,
-) -> Result<
-    (
-        EncodedKeyFrameYuv,
-        crate::encoder::inter_frame::RefSlotCarry,
-    ),
-    Error,
-> {
+) -> Result<Box<KeyFrameOut>, Error> {
     let tiles = extras.tiles;
     // r426 — same table validation as the P-frame entry (`alt_q[0] ==
     // 0`, su(1+8) range, no over-255 sums, no base-0 segmentation).
@@ -2402,8 +2392,7 @@ fn encode_key_frame_yuv_core(
         rc.bd.set_tile(geo);
         let (mi_rows, mi_cols) = (rc.mi_rows, rc.mi_cols);
         let mut writer = SymbolWriter::new(disable_cdf_update_search);
-        let mut tile_cdfs = TileCdfContext::new_from_defaults();
-        tile_cdfs.init_coeff_cdfs(base_q_idx);
+        let mut tile_cdfs = TileCdfContext::boxed_for_q(base_q_idx);
         // §5.11.1 per-tile prologue: `CurrentQIndex = base_q_idx` at
         // every tile entry.
         rc.qp.current_q_index = base_q_idx;
@@ -2505,7 +2494,7 @@ fn encode_key_frame_yuv_core(
         }
         Ok(TileSearchOut {
             payload: writer.finish(),
-            cdfs: Box::new(tile_cdfs),
+            cdfs: tile_cdfs,
             trees: out_trees,
             sbs: out_sbs,
         })
@@ -2736,8 +2725,7 @@ fn encode_key_frame_yuv_core(
                 return Err(Error::PartitionWalkOutOfRange);
             }
             let mut re_writer = SymbolWriter::new(disable_cdf_update);
-            let mut re_cdfs = TileCdfContext::new_from_defaults();
-            re_cdfs.init_coeff_cdfs(base_q_idx);
+            let mut re_cdfs = TileCdfContext::boxed_for_q(base_q_idx);
             let mut lr_write_state = crate::encoder::loop_restoration_write::LrWriteState::new();
             for &(sb_r, sb_c) in origins {
                 re_state.arm_read_deltas();
@@ -2767,7 +2755,7 @@ fn encode_key_frame_yuv_core(
                 tree_idx += 1;
             }
             payloads.push(re_writer.finish());
-            all.push(Box::new(re_cdfs));
+            all.push(re_cdfs);
         }
         Ok((payloads, all, re_state))
     };
@@ -3058,11 +3046,7 @@ fn encode_key_frame_yuv_core(
             (None, None) => None,
         };
     if let Some([pcy, pcu, pcv]) = pre_cdef_curr {
-        let price_cdfs = {
-            let mut c = TileCdfContext::new_from_defaults();
-            c.init_coeff_cdfs(base_q_idx);
-            c
-        };
+        let price_cdfs = TileCdfContext::boxed_for_q(base_q_idx);
         let lambda = lambda_for(&recon.qp);
         let lr_header_len = |lrp: &crate::uncompressed_header_tail::LrParams| {
             let mut fh_c = fh.clone();
@@ -3363,7 +3347,7 @@ fn encode_key_frame_yuv_core(
         ctx_update_span,
     };
 
-    Ok((
+    Ok(Box::new((
         EncodedKeyFrameYuv {
             ivf_bytes,
             temporal_unit_bytes,
@@ -3374,7 +3358,7 @@ fn encode_key_frame_yuv_core(
             fh,
         },
         carry,
-    ))
+    )))
 }
 
 /// r431 — the KEY twin of the inter driver's masking-weighted
@@ -6874,56 +6858,11 @@ fn build_search_tree(
         // as the interior ladder. The bottom-right corner stays the
         // forced no-symbol SPLIT. BLOCK_8X8 keeps the pre-r425 forced
         // split (its rect subs are the sub-8-chroma shapes).
-        let has_rows = r + half < recon.mi_rows;
-        let has_cols = c + half < recon.mi_cols;
-        let lambda = lambda_for(&recon.qp);
-        // Twin-model only: the heuristic arm stays the pre-r425
-        // forced-split baseline the A/B harnesses measure against.
-        let rect_part = if model != RateModel::Twin {
-            None
-        } else if b_size > BLOCK_8X8 && has_cols && !has_rows {
-            Some(crate::cdf::PARTITION_HORZ)
-        } else if b_size > BLOCK_8X8 && has_rows && !has_cols {
-            Some(crate::cdf::PARTITION_VERT)
-        } else {
-            None
-        };
-        let before = save_region_wh(recon, r, c, n4 as usize, n4 as usize);
-        let origin = twin.scope(r, c, b_size, params);
-        let mut rect_best: Option<(SyntaxNode, RegionSnapshot, u64, TwinScope, u64)> = None;
-        if let Some(part) = rect_part
-            && let Some(psub) = crate::cdf::partition_subsize(part, b_size)
-                .filter(|&p| chroma_partition_ok(recon, p))
-        {
-            let mut cost_s = twin.commit_partition_symbol(part, r, c, b_size)?;
-            let pricing_s = (model == RateModel::Twin).then_some((&*twin, params));
-            let blk = encode_key_leaf(r, c, psub, input, recon, pricing_s, seg, dq_units)?;
-            let h_rate = 4 + leaf_rate(&blk);
-            cost_s += twin.commit_block(&blk, r, c, psub, params)?;
-            let d = region_distortion_wh(recon, input, r, c, n4 as usize, n4 as usize);
-            // §5.11.4: the second block of the pair is never
-            // coded on the edge arm — the writer ignores the
-            // placeholder entry.
-            let placeholder = Box::new(SyntaxBlock::skip_leaf(0, None));
-            let node = if part == crate::cdf::PARTITION_HORZ {
-                SyntaxNode::Horz([Box::new(blk), placeholder])
-            } else {
-                SyntaxNode::Vert([Box::new(blk), placeholder])
-            };
-            let score = match model {
-                RateModel::Twin => score256(d, lambda, cost_s),
-                RateModel::Heuristic => score256(d, lambda, h_rate * 256),
-            };
-            rect_best = Some((
-                node,
-                save_region_wh(recon, r, c, n4 as usize, n4 as usize),
-                score,
-                twin.scope(r, c, b_size, params),
-                cost_s,
-            ));
-            restore_region(recon, r, c, &before);
-            twin.restore(&origin);
-        }
+        // The half-straddle rect candidate runs in its own frame; only
+        // its record stays alive across the split recursion.
+        let rect_best = key_edge_rect_candidate(
+            r, c, b_size, input, recon, twin, params, model, seg, dq_units,
+        )?;
         // SPLIT arm (forced on the corner case; elected otherwise).
         let mut cost = twin.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
         let (nw, c0) =
@@ -6966,7 +6905,7 @@ fn build_search_tree(
         )?;
         cost += c0 + c1 + c2 + c3;
         let children = [Box::new(nw), Box::new(ne), Box::new(sw), Box::new(se)];
-        if let Some((node, after, rect_score, twin_s, rect_cost)) = rect_best {
+        if let Some(rect) = rect_best {
             let d_b = region_distortion_wh(recon, input, r, c, n4 as usize, n4 as usize);
             let r_b = match model {
                 RateModel::Twin => cost,
@@ -6974,15 +6913,225 @@ fn build_search_tree(
                     (children.iter().map(|ch| tree_rate(ch)).sum::<u64>() + 4) * 256
                 }
             };
-            if rect_score <= score256(d_b, lambda, r_b) {
-                restore_region(recon, r, c, &after);
-                twin.restore(&twin_s);
-                return Ok((node, rect_cost));
+            if rect.score <= score256(d_b, rect.lambda, r_b) {
+                return Ok(rect.commit(recon, twin, r, c));
             }
         }
         return Ok((SyntaxNode::Split(children), cost));
     }
 
+    // Candidate A and the rect shapes run in their own frame; only the
+    // running best's record stays alive across the split recursion.
+    let best = match key_non_split_candidates(
+        r, c, b_size, input, recon, twin, params, model, seg, dq_units,
+    )? {
+        KeyNonSplit::Final(node, cost) => return Ok((node, cost)),
+        KeyNonSplit::Best(best) => best,
+    };
+    let lambda = best.lambda;
+
+    // Candidate B: PARTITION_SPLIT into four recursively-searched
+    // quadrants (NW/NE/SW/SE dispatch order — the writer's order),
+    // each child searched against the twin state its symbols will
+    // actually be written under (SPLIT arm + earlier siblings).
+    // r464 — running-cost abort: the quadrants' regions are disjoint
+    // and their twin costs add, so the split's final score is at
+    // least the partial `D·256 + λ·R` after any prefix of quadrants
+    // (`Twin` model: exact costs; the heuristic proxy is summed the
+    // same way). Once the partial exceeds the running best, the split
+    // cannot win (`best.2 <= score_b` keeps the best on ties) — the
+    // remaining quadrants are never searched. Decision-identical to
+    // the exhaustive walk.
+    let mut cost_b = twin.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
+    let quadrants = [(r, c), (r, c + half), (r + half, c), (r + half, c + half)];
+    let mut children: Vec<Box<SyntaxNode>> = Vec::with_capacity(4);
+    let mut partial_d = 0u64;
+    let mut partial_rate = 0u64;
+    let mut twin_cost = 0u64;
+    for (qi, &(qr, qc)) in quadrants.iter().enumerate() {
+        let (node, cost) = build_search_tree(
+            qr, qc, sub, input, recon, twin, params, model, seg, dq_units,
+        )?;
+        twin_cost += cost;
+        partial_rate += match model {
+            RateModel::Twin => cost,
+            RateModel::Heuristic => tree_rate(&node) * 256,
+        };
+        children.push(Box::new(node));
+        if qi == 3 {
+            break;
+        }
+        // The quadrants' chroma is final only when each quadrant
+        // carries its own chroma (`sub >= BLOCK_8X8`); the four 4×4
+        // leaves of an 8×8 node share one chroma block coded by the
+        // last of them, so that level bounds on luma alone.
+        partial_d += if sub >= BLOCK_8X8 {
+            region_distortion(recon, input, qr, qc, half as usize)
+        } else {
+            region_distortion_luma(recon, input, qr, qc, half as usize)
+        };
+        let partial_rate_total = match model {
+            RateModel::Twin => cost_b + partial_rate,
+            RateModel::Heuristic => partial_rate + 4 * 256,
+        };
+        if best.score < score256(partial_d, lambda, partial_rate_total) {
+            return Ok(best.commit(recon, twin, r, c));
+        }
+    }
+    cost_b += twin_cost;
+    let children: [Box<SyntaxNode>; 4] = children
+        .try_into()
+        .unwrap_or_else(|_| unreachable!("four quadrants searched"));
+    let d_b = region_distortion(recon, input, r, c, n4 as usize);
+
+    let r_b = match model {
+        RateModel::Twin => cost_b,
+        // Heuristic scores scaled by 256 so both models run through
+        // the same `score256` comparison with identical decisions to
+        // the pre-r421 integer scores.
+        RateModel::Heuristic => (children.iter().map(|ch| tree_rate(ch)).sum::<u64>() + 4) * 256,
+    };
+    let score_b = score256(d_b, lambda, r_b);
+    if best.score <= score_b {
+        Ok(best.commit(recon, twin, r, c))
+    } else {
+        Ok((SyntaxNode::Split(children), cost_b))
+    }
+}
+
+/// A non-split candidate of one [`build_search_tree`] node together
+/// with the reconstruction and twin state it leaves behind. Held on
+/// the heap while the node recurses into its `PARTITION_SPLIT`
+/// quadrants, so a recursion level keeps a pointer rather than the
+/// candidates' working state on the stack.
+struct KeyBest {
+    node: SyntaxNode,
+    region: RegionSnapshot,
+    score: u64,
+    twin: TwinScope,
+    cost: u64,
+    /// The node's `λ` (read before any trial ran).
+    lambda: u64,
+}
+
+impl KeyBest {
+    /// Make this candidate the node's outcome: its reconstruction and
+    /// twin state back in place, its node and exact cost returned.
+    fn commit(
+        self: Box<Self>,
+        recon: &mut ReconState,
+        twin: &mut RateTwin,
+        r: u32,
+        c: u32,
+    ) -> (SyntaxNode, u64) {
+        restore_region(recon, r, c, &self.region);
+        twin.restore(&self.twin);
+        (self.node, self.cost)
+    }
+}
+
+/// Outcome of [`key_non_split_candidates`].
+enum KeyNonSplit {
+    /// The `PARTITION_NONE` leaf settled the node (an early exit): the
+    /// reconstruction and the twin hold it.
+    Final(SyntaxNode, u64),
+    /// The best non-split shape, to be weighed against the split; the
+    /// reconstruction and the twin are back in the pre-node state.
+    Best(Box<KeyBest>),
+}
+
+/// The half-straddle rect candidate of a frame-edge
+/// [`build_search_tree`] node (`None` where the edge arm has no
+/// choice). Leaves the reconstruction and the twin in the pre-node
+/// state.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn key_edge_rect_candidate(
+    r: u32,
+    c: u32,
+    b_size: usize,
+    input: &SourceView<'_>,
+    recon: &mut ReconState,
+    twin: &mut RateTwin,
+    params: &SyntaxFrameParams,
+    model: RateModel,
+    seg: Option<&KeySegDemand<'_>>,
+    dq_units: i32,
+) -> Result<Option<Box<KeyBest>>, Error> {
+    let n4 = NUM_4X4_BLOCKS_WIDE[b_size] as u32;
+    let half = n4 >> 1;
+    let has_rows = r + half < recon.mi_rows;
+    let has_cols = c + half < recon.mi_cols;
+    let lambda = lambda_for(&recon.qp);
+    // Twin-model only: the heuristic arm stays the pre-r425
+    // forced-split baseline the A/B harnesses measure against.
+    let rect_part = if model != RateModel::Twin {
+        None
+    } else if b_size > BLOCK_8X8 && has_cols && !has_rows {
+        Some(crate::cdf::PARTITION_HORZ)
+    } else if b_size > BLOCK_8X8 && has_rows && !has_cols {
+        Some(crate::cdf::PARTITION_VERT)
+    } else {
+        None
+    };
+    let before = save_region_wh(recon, r, c, n4 as usize, n4 as usize);
+    let origin = twin.scope(r, c, b_size, params);
+    let mut rect_best: Option<Box<KeyBest>> = None;
+    if let Some(part) = rect_part
+        && let Some(psub) =
+            crate::cdf::partition_subsize(part, b_size).filter(|&p| chroma_partition_ok(recon, p))
+    {
+        let mut cost_s = twin.commit_partition_symbol(part, r, c, b_size)?;
+        let pricing_s = (model == RateModel::Twin).then_some((&*twin, params));
+        let blk = encode_key_leaf(r, c, psub, input, recon, pricing_s, seg, dq_units)?;
+        let h_rate = 4 + leaf_rate(&blk);
+        cost_s += twin.commit_block(&blk, r, c, psub, params)?;
+        let d = region_distortion_wh(recon, input, r, c, n4 as usize, n4 as usize);
+        // §5.11.4: the second block of the pair is never
+        // coded on the edge arm — the writer ignores the
+        // placeholder entry.
+        let placeholder = Box::new(SyntaxBlock::skip_leaf(0, None));
+        let node = if part == crate::cdf::PARTITION_HORZ {
+            SyntaxNode::Horz([Box::new(blk), placeholder])
+        } else {
+            SyntaxNode::Vert([Box::new(blk), placeholder])
+        };
+        let score = match model {
+            RateModel::Twin => score256(d, lambda, cost_s),
+            RateModel::Heuristic => score256(d, lambda, h_rate * 256),
+        };
+        rect_best = Some(Box::new(KeyBest {
+            node,
+            region: save_region_wh(recon, r, c, n4 as usize, n4 as usize),
+            score,
+            twin: twin.scope(r, c, b_size, params),
+            cost: cost_s,
+            lambda,
+        }));
+        restore_region(recon, r, c, &before);
+        twin.restore(&origin);
+    }
+    Ok(rect_best)
+}
+
+/// Candidate A (`PARTITION_NONE`) and the rect shapes of a
+/// fully-inside [`build_search_tree`] node.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn key_non_split_candidates(
+    r: u32,
+    c: u32,
+    b_size: usize,
+    input: &SourceView<'_>,
+    recon: &mut ReconState,
+    twin: &mut RateTwin,
+    params: &SyntaxFrameParams,
+    model: RateModel,
+    seg: Option<&KeySegDemand<'_>>,
+    dq_units: i32,
+) -> Result<KeyNonSplit, Error> {
+    let n4 = NUM_4X4_BLOCKS_WIDE[b_size] as u32;
+    let half = n4 >> 1;
     let lambda = lambda_for(&recon.qp);
     let before = save_region(recon, r, c, n4 as usize);
 
@@ -6998,7 +7147,7 @@ fn build_search_tree(
     if recon.search.skip_leaf_early_exit && leaf_is_skip {
         // r460 — a residual-free square leaf is kept as is: no split /
         // rect arm is trialled below it.
-        return Ok((node_a, cost_a));
+        return Ok(KeyNonSplit::Final(node_a, cost_a));
     }
     if recon.search.split_early_term_k64 > 0 {
         // r464 — the leaf already codes the node near the quantiser's
@@ -7015,7 +7164,7 @@ fn build_search_tree(
         let step = u64::from(crate::cdf::get_ac_quant(&recon.qp, 0, 0).unsigned_abs());
         let thresh = samples * step * step * u64::from(recon.search.split_early_term_k64) / 65536;
         if d_a <= thresh {
-            return Ok((node_a, cost_a));
+            return Ok(KeyNonSplit::Final(node_a, cost_a));
         }
     }
     let twin_a = twin.scope(r, c, b_size, params);
@@ -7104,79 +7253,15 @@ fn build_search_tree(
         }
     }
 
-    // Candidate B: PARTITION_SPLIT into four recursively-searched
-    // quadrants (NW/NE/SW/SE dispatch order — the writer's order),
-    // each child searched against the twin state its symbols will
-    // actually be written under (SPLIT arm + earlier siblings).
-    // r464 — running-cost abort: the quadrants' regions are disjoint
-    // and their twin costs add, so the split's final score is at
-    // least the partial `D·256 + λ·R` after any prefix of quadrants
-    // (`Twin` model: exact costs; the heuristic proxy is summed the
-    // same way). Once the partial exceeds the running best, the split
-    // cannot win (`best.2 <= score_b` keeps the best on ties) — the
-    // remaining quadrants are never searched. Decision-identical to
-    // the exhaustive walk.
-    let mut cost_b = twin.commit_partition_symbol(crate::cdf::PARTITION_SPLIT, r, c, b_size)?;
-    let quadrants = [(r, c), (r, c + half), (r + half, c), (r + half, c + half)];
-    let mut children: Vec<Box<SyntaxNode>> = Vec::with_capacity(4);
-    let mut partial_d = 0u64;
-    let mut partial_rate = 0u64;
-    let mut twin_cost = 0u64;
-    for (qi, &(qr, qc)) in quadrants.iter().enumerate() {
-        let (node, cost) = build_search_tree(
-            qr, qc, sub, input, recon, twin, params, model, seg, dq_units,
-        )?;
-        twin_cost += cost;
-        partial_rate += match model {
-            RateModel::Twin => cost,
-            RateModel::Heuristic => tree_rate(&node) * 256,
-        };
-        children.push(Box::new(node));
-        if qi == 3 {
-            break;
-        }
-        // The quadrants' chroma is final only when each quadrant
-        // carries its own chroma (`sub >= BLOCK_8X8`); the four 4×4
-        // leaves of an 8×8 node share one chroma block coded by the
-        // last of them, so that level bounds on luma alone.
-        partial_d += if sub >= BLOCK_8X8 {
-            region_distortion(recon, input, qr, qc, half as usize)
-        } else {
-            region_distortion_luma(recon, input, qr, qc, half as usize)
-        };
-        let partial_rate_total = match model {
-            RateModel::Twin => cost_b + partial_rate,
-            RateModel::Heuristic => partial_rate + 4 * 256,
-        };
-        if best.2 < score256(partial_d, lambda, partial_rate_total) {
-            let (node, after, _, twin_best, cost) = best;
-            restore_region(recon, r, c, &after);
-            twin.restore(&twin_best);
-            return Ok((node, cost));
-        }
-    }
-    cost_b += twin_cost;
-    let children: [Box<SyntaxNode>; 4] = children
-        .try_into()
-        .unwrap_or_else(|_| unreachable!("four quadrants searched"));
-    let d_b = region_distortion(recon, input, r, c, n4 as usize);
-
-    let r_b = match model {
-        RateModel::Twin => cost_b,
-        // Heuristic scores scaled by 256 so both models run through
-        // the same `score256` comparison with identical decisions to
-        // the pre-r421 integer scores.
-        RateModel::Heuristic => (children.iter().map(|ch| tree_rate(ch)).sum::<u64>() + 4) * 256,
-    };
-    let score_b = score256(d_b, lambda, r_b);
-    if best.2 <= score_b {
-        let (node, after, _, twin_best, cost) = best;
-        restore_region(recon, r, c, &after);
-        twin.restore(&twin_best);
-        Ok((node, cost))
-    } else {
-        Ok((SyntaxNode::Split(children), cost_b))
-    }
+    let (node, region, score, twin_scope, cost) = best;
+    Ok(KeyNonSplit::Best(Box::new(KeyBest {
+        node,
+        region,
+        score,
+        twin: twin_scope,
+        cost,
+        lambda,
+    })))
 }
 
 // ---------------------------------------------------------------------

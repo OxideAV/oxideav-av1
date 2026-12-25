@@ -8,6 +8,32 @@ All notable changes to `oxideav-av1` are recorded here.
 
 - A picture shown again after the sequence header changed bit depth or
   subsampling is described by the planes it holds, not by the new header
+- Stack use of the encoders and the decoder in unoptimised builds. A
+  dependent crate's `cargo test` (opt-level 0, 2 MiB test threads)
+  overflowed the stack on any KEY + P group — one level of the
+  exhaustive partition search reserved about 300 KiB, a picture needs
+  up to five — and stills needed over half a MiB. The search nodes now
+  keep their candidates' state on the heap while they recurse (the
+  exhaustive, bounded and KEY searches), the rate twin, the syntax
+  writer's neighbour mirror, the per-tile CDF contexts and the coded
+  key-frame record are boxed where the frame and tile drivers hold
+  them, the decode walk's leaf calls share one out-of-line body
+  (25 KiB → 3 KiB per partition level), the per-width convolution and
+  DCT kernels are force-inlined in optimised builds only, and the
+  palette neighbour table is built on the heap. Measured peak in an
+  unoptimised aarch64 build: 2.0 MiB → 225 KiB for the exhaustive
+  KEY + P search, 590 → 180 KiB for the bounded search, 560–620 →
+  130–165 KiB for stills. Coded bytes and decoded samples are
+  unchanged; encode and decode times are within measurement noise of
+  the previous release.
+
+### Added
+
+- `stack_budget` unit tests: sixteen encode + decode round trips
+  (stills at every speed, the exhaustive and bounded KEY + P searches,
+  the B-pyramid, spatial layers; lossless and lossy, off-grid and
+  whole-superblock pictures) each on a 512 KiB thread, plus a CI job
+  that runs them at opt-level 0 on Linux and Windows.
 
 ## [0.1.25](https://github.com/OxideAV/oxideav-av1/compare/v0.1.24...v0.1.25) - 2026-12-13
 

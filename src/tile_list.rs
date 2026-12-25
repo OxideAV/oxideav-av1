@@ -586,8 +586,7 @@ fn decode_camera_tile(
     )?;
     // §7.3 inputs: PRIMARY_REF_NONE (validated) — §8.3.1 defaults +
     // the q-selected coefficient CDF load.
-    let mut cdfs = TileCdfContext::new_from_defaults();
-    cdfs.init_coeff_cdfs(qp.base_q_idx);
+    let mut cdfs = TileCdfContext::boxed_for_q(qp.base_q_idx);
     walker.decode_tile_syntax_with_lr(
         &mut decoder,
         &mut cdfs,

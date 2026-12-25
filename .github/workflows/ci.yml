@@ -76,6 +76,28 @@ jobs:
         run: cargo test --no-run --no-default-features --features "${{ matrix.features }}"
       - name: Test
         run: cargo test --no-default-features --features "${{ matrix.features }}" ${{ matrix.tests }}
+  # The stack-budget tests (`src/stack_budget.rs`) in an UNOPTIMISED
+  # build: `.cargo/config.toml` compiles this crate's own tests at
+  # opt-level 2 under a 16 MiB `RUST_MIN_STACK`, while a dependent
+  # crate's `cargo test` compiles it at opt-level 0 and runs it on
+  # 2 MiB test threads (or the 1 MiB Windows main thread) — where the
+  # frames are several times larger. The tests size their own threads,
+  # so only the profile needs overriding.
+  stack-budget:
+    name: stack budget, unoptimised (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Encode + decode on 512 KiB threads at opt-level 0
+        run: cargo test --lib --config profile.dev.opt-level=0 --config profile.test.opt-level=0 stack_budget
   features-none:
     name: features (none -> compile_error)
     runs-on: ubuntu-latest

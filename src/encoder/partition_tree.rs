@@ -1419,7 +1419,11 @@ pub struct PartitionSyntaxWriter {
     mi_rows: u32,
     mi_cols: u32,
     geometry: TileGeometry,
-    mirror: PartitionWalker,
+    /// On the heap: the walker is ~1.5 KiB of grid handles, and this
+    /// driver is moved and cloned by value through the tile and frame
+    /// drivers (every such move is a stack slot in an unoptimised
+    /// build).
+    mirror: Box<PartitionWalker>,
     /// §5.11.2 / §5.11.7 `ReadDeltas` lifecycle bit, write-side twin
     /// of the decode walker's — only the FIRST block of a superblock
     /// codes the §5.11.12 / §5.11.13 delta syntax (§5.11.7 line 11
@@ -1437,7 +1441,7 @@ impl PartitionSyntaxWriter {
         if geometry.mi_row_end > mi_rows || geometry.mi_col_end > mi_cols {
             return None;
         }
-        let mirror = PartitionWalker::new(mi_rows, mi_cols, geometry)?;
+        let mirror = Box::new(PartitionWalker::new(mi_rows, mi_cols, geometry)?);
         Some(Self {
             mi_rows,
             mi_cols,

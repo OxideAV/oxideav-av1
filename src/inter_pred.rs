@@ -948,7 +948,11 @@ fn convolve_row<T: RefSample>(
 /// sizes are compile-time constants, so every tap's multiply-add runs
 /// across the row in vector lanes (zero taps included — cheaper than a
 /// branch at these widths).
-#[inline(always)]
+// Forced inlining only in optimised builds: an unoptimised build gives
+// every inlined instance its own stack slots in the caller, and the
+// dispatcher above holds one instance per block width.
+#[cfg_attr(not(debug_assertions), inline(always))]
+#[cfg_attr(debug_assertions, inline)]
 fn convolve_row_w<const W: usize, T: RefSample>(
     k: &[i32; 8],
     src: &[T],
@@ -972,7 +976,8 @@ fn convolve_row_w<const W: usize, T: RefSample>(
 }
 
 /// [`convolve_column_fixed_phase`] for rows of exactly `W` samples.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
+#[cfg_attr(debug_assertions, inline)]
 fn convolve_column_w<const W: usize>(k: &[i32; 8], rows: &[i32], out: &mut [i32], shift: u32) {
     let rows = &rows[..8 * W];
     let mut acc = [1i32 << (shift - 1); W];
