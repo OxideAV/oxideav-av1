@@ -13,6 +13,8 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ### Fixed
 
+- A picture shown again after the sequence header changed bit depth or
+  subsampling is described by the planes it holds, not by the new header
 - Stack use of the encoders and the decoder in unoptimised builds. A
   dependent crate's `cargo test` (opt-level 0, 2 MiB test threads)
   overflowed the stack on any KEY + P group — one level of the

@@ -209,6 +209,33 @@ fn emitted_pixel_format(bit_depth: u8, mono: bool, ss_x: bool, ss_y: bool) -> Op
     })
 }
 
+/// The [`PixelFormat`] of the planes `frame` really holds: `stated` (its
+/// temporal unit's sequence header) when that describes them, else the
+/// format of the same bit depth that does.
+///
+/// They differ when a damaged stream shows, after a new sequence header,
+/// a picture decoded under the previous one (§7.21
+/// `show_existing_frame`): 8-bit planes described as 10-bit are half as
+/// long as the consumer is told.
+fn held_pixel_format(frame: &SpecFrame, stated: Option<PixelFormat>) -> Option<PixelFormat> {
+    let (w, h) = frame.plane_dims.first().copied()?;
+    let mono = frame.planes.len() == 1;
+    let mut fitting = [(true, true), (true, false), (false, false)]
+        .into_iter()
+        .filter_map(|(ss_x, ss_y)| emitted_pixel_format(frame.bit_depth, mono, ss_x, ss_y))
+        .filter(|format| {
+            frame
+                .plane_dims
+                .iter()
+                .enumerate()
+                .all(|(i, &dims)| format.plane_dimensions(i, w, h) == Some(dims))
+        })
+        .peekable();
+    // A one-pixel-wide picture fits several subsamplings: keep `stated`.
+    let first = fitting.peek().copied();
+    fitting.find(|&format| Some(format) == stated).or(first)
+}
+
 /// The layout an `av1C` record states (AV1 ISOBMFF Binding §2.3:
 /// `high_bitdepth` / `twelve_bit` / `monochrome` /
 /// `chroma_subsampling_x` / `_y` mirror the sequence header's
@@ -338,7 +365,7 @@ impl Decoder for Av1Decoder {
                 CoreError::NeedMore
             });
         }
-        let (frame, pts, seq) = self.queue.pop_front().expect("front checked above");
+        let (frame, pts, mut seq) = self.queue.pop_front().expect("front checked above");
         let frame = frame
             .into_frame()
             .map_err(|e| CoreError::invalid(format!("oxideav-av1: {e}")))?;
@@ -347,6 +374,7 @@ impl Decoder for Av1Decoder {
             .first()
             .copied()
             .unwrap_or((frame.width, frame.height));
+        seq.pixel_format = held_pixel_format(&frame, seq.pixel_format);
         let shape = OutputShape { size, seq };
         // The first frame resolves the description (no bump, no
         // event). A later frame of a different shape — a new sequence
