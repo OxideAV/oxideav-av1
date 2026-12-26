@@ -4,6 +4,18 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+## [0.1.27](https://github.com/OxideAV/oxideav-av1/compare/v0.1.26...v0.1.27) - 2026-12-26
+
+### Fixed
+
+- fixup for #39: gate the test's OBU splitter on the encoder feature
+
+### Other
+
+- Merge branch 'master' into shown-picture-format
+- Merge remote-tracking branch 'origin/master' into shown-picture-format
+- Describe a picture shown again by the planes it holds
+
 ## [0.1.26](https://github.com/OxideAV/oxideav-av1/compare/v0.1.25...v0.1.26) - 2026-12-25
 
 ### Other
