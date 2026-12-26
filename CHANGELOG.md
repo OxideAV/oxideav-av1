@@ -4,6 +4,13 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+## [0.1.26](https://github.com/OxideAV/oxideav-av1/compare/v0.1.25...v0.1.26) - 2026-12-25
+
+### Other
+
+- run the stack-budget tests at opt-level 0 on Linux and Windows
+- Bound encoder and decoder stack use in unoptimised builds
+
 ### Fixed
 
 - A picture shown again after the sequence header changed bit depth or
