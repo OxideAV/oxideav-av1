@@ -425,6 +425,7 @@ fn arena_frames_skip_the_events() {
 
 /// The OBUs of a temporal unit, header and size field included, with
 /// their §5.3.2 `obu_type`.
+#[cfg(feature = "encoder")]
 fn obus(mut unit: &[u8]) -> Vec<(u8, &[u8])> {
     let mut out = Vec::new();
     while let Some(&header) = unit.first() {
