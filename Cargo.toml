@@ -30,7 +30,7 @@ encoder = []
 registry = ["dep:oxideav-core"]
 
 [dependencies]
-oxideav-core = { version = "0.1", optional = true }
+oxideav-core = { version = "0.3", optional = true }
 
 # The examples are measurement harnesses over one half (or both) of the
 # crate; each names the features it needs so `cargo test` / `cargo
