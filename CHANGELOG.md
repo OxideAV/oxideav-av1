@@ -4,6 +4,12 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+## [0.1.28](https://github.com/OxideAV/oxideav-av1/compare/v0.1.27...v0.1.28) - 2026-12-27
+
+### Other
+
+- Require oxideav-core 0.3
+
 ## [0.1.27](https://github.com/OxideAV/oxideav-av1/compare/v0.1.26...v0.1.27) - 2026-12-26
 
 ### Fixed
