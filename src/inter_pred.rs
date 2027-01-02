@@ -863,6 +863,34 @@ fn convolve_unscaled<R: RefSample>(
     let y0 = (start_y >> SCALE_SUBPEL_BITS) - 3;
     let phase_x = ((start_x >> shift) as u32 & SUBPEL_MASK) as usize;
     let phase_y = ((start_y >> shift) as u32 & SUBPEL_MASK) as usize;
+    // At whole-sample positions both kernels are a single tap of
+    // 128. Neither rounding drops any source bits for the §7.11.3.2
+    // shifts. Compound prediction retains InterPostRound extra bits.
+    // Only the block itself needs to be in bounds, not a tap halo.
+    if phase_x == 0
+        && phase_y == 0
+        && inter_round0 <= FILTER_BITS
+        && inter_round1 <= 2 * FILTER_BITS - inter_round0
+    {
+        let extra = 2 * FILTER_BITS - inter_round0 - inter_round1;
+        let x = x0 + 3;
+        let interior = x >= 0 && x + w as i32 - 1 <= last_x;
+        for (r, dst) in pred[..w * h].chunks_exact_mut(w).enumerate() {
+            let ry = clip3_i32(0, last_y, y0 + 3 + r as i32) as usize;
+            let row = &ref_plane[ry * ref_stride..];
+            if interior {
+                for (o, &v) in dst.iter_mut().zip(&row[x as usize..x as usize + w]) {
+                    *o = i32::from(v.wide()) << extra;
+                }
+            } else {
+                for (c, o) in dst.iter_mut().enumerate() {
+                    let rx = clip3_i32(0, last_x, x + c as i32) as usize;
+                    *o = i32::from(row[rx].wide()) << extra;
+                }
+            }
+        }
+        return;
+    }
     let kx = &h_kernels[phase_x];
     let ky = &v_kernels[phase_y];
     let span = w + 7;
@@ -872,19 +900,23 @@ fn convolve_unscaled<R: RefSample>(
         let (intermediate, edge_row) = &mut *scratch;
         // Every intermediate row the vertical pass reads is written
         // first, so the reused buffer needs no clearing.
-        if intermediate.len() < (h + 7) * w {
+        if phase_y != 0 && intermediate.len() < (h + 7) * w {
             intermediate.resize((h + 7) * w, 0);
         }
         if !interior_x && edge_row.len() < span {
             edge_row.resize(span, 0);
         }
-        // Phase 0 is { 0, 0, 0, 128, 0, 0, 0, 0 }: a whole-sample
-        // vertical position reads only intermediate rows 3 ..= h + 2.
-        let rows = if phase_y == 0 { 3..h + 3 } else { 0..h + 7 };
-        for r in rows {
-            let ry = clip3_i32(0, last_y, y0 + r as i32) as usize;
+        // With a whole-sample vertical position, write the horizontal
+        // results directly into the output and apply the single vertical
+        // tap in place. Keep the two rounding steps distinct.
+        let (first, target) = if phase_y == 0 {
+            (y0 + 3, &mut pred[..w * h])
+        } else {
+            (y0, &mut intermediate[..(h + 7) * w])
+        };
+        for (r, out) in target.chunks_exact_mut(w).enumerate() {
+            let ry = clip3_i32(0, last_y, first + r as i32) as usize;
             let row = &ref_plane[ry * ref_stride..];
-            let out = &mut intermediate[r * w..(r + 1) * w];
             if interior_x {
                 let src = &row[x0 as usize..x0 as usize + span];
                 convolve_row(phase_x, kx, src, out, inter_round0);
@@ -894,6 +926,13 @@ fn convolve_unscaled<R: RefSample>(
                 }
                 convolve_row(phase_x, kx, &edge_row[..span], out, inter_round0);
             }
+        }
+        if phase_y == 0 {
+            let bias = 1 << (inter_round1 - 1);
+            for o in target {
+                *o = (128 * *o + bias) >> inter_round1;
+            }
+            return;
         }
         for r in 0..h {
             let rows = &intermediate[r * w..(r + 8) * w];
@@ -8248,6 +8287,35 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn whole_row_prediction_preserves_compound_precision_and_padding() {
+        let stride = 19;
+        for bd in [8, 10, 12] {
+            let plane: Vec<u16> = (0..stride * 9)
+                .map(|i| ((i * 199 + 17) & ((1 << bd) - 1)) as u16)
+                .collect();
+            for compound in [false, true] {
+                let vars = rounding_variables(bd, compound).unwrap();
+                let (r0, r1) = (vars.inter_round0, vars.inter_round1);
+                for x in [-2048, 0, 63, 64, 4 * 1024 + 512, 13 * 1024, 20 * 1024 + 128] {
+                    for y in [-1024, 63, 7 * 1024] {
+                        let mut pred = [-1; 44];
+                        block_inter_prediction(
+                            1, 1, 1, &plane, stride, 33, 17, x, y, 1024, 1024, 7, 6, 2, 1, r0, r1,
+                            &mut pred,
+                        )
+                        .unwrap();
+                        let want = literal_block_inter_prediction(
+                            &plane, stride, 17, 9, x, y, 1024, 1024, 7, 6, 2, 1, r0, r1,
+                        );
+                        assert_eq!(pred[..42], want);
+                        assert_eq!(pred[42..], [-1; 2]);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
