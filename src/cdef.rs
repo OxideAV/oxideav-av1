@@ -862,65 +862,64 @@ pub(crate) fn cdef_filter_block_src<S: Sample>(
     let dir_p = (dir & 7) as usize;
     let dir_s0 = ((dir - 2) & 7) as usize;
     let dir_s1 = ((dir + 2) & 7) as usize;
-    let src_cols = src.cols;
+    if y0 < 0 || x0 < 0 || y0 >= plane_h || x0 >= plane_w {
+        return;
+    }
+    let interior = y0 >= 2 && x0 >= 2 && y0 + h + 2 <= plane_h && x0 + w + 2 <= plane_w;
+    // Two samples of halo on each side of an 8×8 block.
+    const STRIDE: usize = 12;
+    let src_cols = if interior { src.cols } else { STRIDE };
     let dst_cols = dst.cols as usize;
-    // r475 — interior fast path: when the block and its 2-sample tap
-    // reach (`Cdef_Directions` offsets are at most 2) lie inside the
-    // plane, every `CdefAvailable` test is true, so each tap of a
-    // sample row is the contiguous source run at a fixed offset and
-    // the §7.15.3 sums run branch-free across the row (same integer
-    // sums, same min / max — the output is identical to the general
-    // path below, which keeps the per-sample availability test for
-    // the picture-edge blocks). 32 % of a 12 MP still decode was the
-    // general path.
-    if y0 >= 2 && x0 >= 2 && y0 + h + 2 <= plane_h && x0 + w + 2 <= plane_w {
-        // A zero-strength tap adds nothing to the sum (`constrain` is
-        // 0 at threshold 0), so only the taps of a nonzero strength are
-        // listed: four primary and / or eight secondary.
-        let mut taps = [CdefTap::default(); 12];
-        let mut n = 0;
-        let mut total_weight = 0;
-        for k in 0..2usize {
-            for sign in [-1i32, 1i32] {
-                if pri_str != 0 {
-                    let (dy, dx) = (CDEF_DIRECTIONS[dir_p][k][0], CDEF_DIRECTIONS[dir_p][k][1]);
+    // A zero-strength tap adds nothing to the sum (`constrain` is
+    // 0 at threshold 0), so only the taps of a nonzero strength are
+    // listed: four primary and / or eight secondary.
+    let mut taps = [CdefTap::default(); 12];
+    let mut n = 0;
+    let mut total_weight = 0;
+    for k in 0..2usize {
+        for sign in [-1i32, 1i32] {
+            if pri_str != 0 {
+                let (dy, dx) = (CDEF_DIRECTIONS[dir_p][k][0], CDEF_DIRECTIONS[dir_p][k][1]);
+                taps[n] = CdefTap {
+                    offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
+                    weight: pri_taps[k],
+                    strength: pri_str,
+                    adj: pri_adj.min(31),
+                };
+                total_weight += pri_taps[k];
+                n += 1;
+            }
+            if sec_str != 0 {
+                for d2 in [dir_s0, dir_s1] {
+                    let (dy, dx) = (CDEF_DIRECTIONS[d2][k][0], CDEF_DIRECTIONS[d2][k][1]);
                     taps[n] = CdefTap {
                         offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
-                        weight: pri_taps[k],
-                        strength: pri_str,
-                        adj: pri_adj.min(31),
+                        weight: sec_taps[k],
+                        strength: sec_str,
+                        adj: sec_adj.min(31),
                     };
-                    total_weight += pri_taps[k];
+                    total_weight += sec_taps[k];
                     n += 1;
-                }
-                if sec_str != 0 {
-                    for d2 in [dir_s0, dir_s1] {
-                        let (dy, dx) = (CDEF_DIRECTIONS[d2][k][0], CDEF_DIRECTIONS[d2][k][1]);
-                        taps[n] = CdefTap {
-                            offset: (sign * dy) as isize * src_cols as isize + (sign * dx) as isize,
-                            weight: sec_taps[k],
-                            strength: sec_str,
-                            adj: sec_adj.min(31),
-                        };
-                        total_weight += sec_taps[k];
-                        n += 1;
-                    }
                 }
             }
         }
-        // The final `Clip3( min, max, x + delta )` over the twelve
-        // neighbours can only bind when the listed weights total more
-        // than 16. Each `constrain` term is bounded by its own
-        // difference, so with `D` the largest positive difference of a
-        // listed tap and total weight `T`: `sum <= T * D`, and `delta =
-        // ( 8 + sum ) >> 4 <= D` whenever `( T - 16 ) * D < 8` — always
-        // for `T <= 16` (`D = 0` gives `delta <= 0`); likewise `delta
-        // >= -N` for the largest negative difference `N` (`( 7 - T * N
-        // ) >> 4 >= -N` iff `7 + ( 16 - T ) * N >= 0`). `x + delta`
-        // then lies between two listed neighbours (or is `x`), inside
-        // the envelope of all twelve, and the clip is the identity:
-        // one strength alone (weights total 12) needs no envelope.
-        let envelope = total_weight > 16;
+    }
+    // The final `Clip3( min, max, x + delta )` over the twelve
+    // neighbours can only bind when the listed weights total more
+    // than 16. Each `constrain` term is bounded by its own
+    // difference, so with `D` the largest positive difference of a
+    // listed tap and total weight `T`: `sum <= T * D`, and `delta =
+    // ( 8 + sum ) >> 4 <= D` whenever `( T - 16 ) * D < 8` — always
+    // for `T <= 16` (`D = 0` gives `delta <= 0`); likewise `delta
+    // >= -N` for the largest negative difference `N` (`( 7 - T * N
+    // ) >> 4 >= -N` iff `7 + ( 16 - T ) * N >= 0`). `x + delta`
+    // then lies between two listed neighbours (or is `x`), inside
+    // the envelope of all twelve, and the clip is the identity:
+    // one strength alone (weights total 12) needs no envelope.
+    let envelope = total_weight > 16;
+    let drow0 = (y0 as usize - dst_row0) * dst_cols;
+    let dst_rows = &mut dst.samples[drow0..];
+    if interior {
         let geom = (
             y0 as usize - src.row0,
             x0 as usize,
@@ -928,73 +927,47 @@ pub(crate) fn cdef_filter_block_src<S: Sample>(
             src_cols,
             dst_cols,
         );
-        let drow0 = (y0 as usize - dst_row0) * dst_cols;
-        let dst_rows = &mut dst.samples[drow0..];
         if w == 8 {
-            cdef_filter_rows::<8, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
+            cdef_filter_rows::<8, false, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
         } else {
-            cdef_filter_rows::<4, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
+            cdef_filter_rows::<4, false, S>(src.samples, dst_rows, geom, &taps[..n], envelope);
         }
         return;
     }
-    // §7.15.1 is_inside_filter_region (av1-spec p.103 §5.11.52) checks
-    // the candidate position against `(0, 0)..(MiRows, MiCols)` in
-    // 4×4 units. For the per-plane filter that's equivalent to
-    // `(0, 0)..(plane_h, plane_w)` in samples after subsampling.
-    for i in 0..h {
-        let py = y0 + i;
-        if py < 0 || py >= plane_h {
-            continue;
+
+    // Mark unavailable neighbours once per input sample. In the row
+    // kernel, substituting the centre for an unavailable tap contributes
+    // zero to the sum and leaves both extrema unchanged (§7.15.3).
+    let mut padded = [-1i32; STRIDE * STRIDE];
+    let left = (x0 - 2).max(0);
+    let right = (x0 + w + 2).min(plane_w);
+    for y in (y0 - 2).max(0)..(y0 + h + 2).min(plane_h) {
+        let row = (y as usize - src.row0) * src.cols;
+        let start = (y + 2 - y0) as usize * STRIDE + (left + 2 - x0) as usize;
+        let values = &src.samples[row + left as usize..row + right as usize];
+        for (out, sample) in padded[start..].iter_mut().zip(values) {
+            *out = sample.widen();
         }
-        for j in 0..w {
-            let px = x0 + j;
-            if px < 0 || px >= plane_w {
-                continue;
-            }
-            let x = src.at(py as usize, px as usize);
-            let mut sum = 0i32;
-            let mut max_v = x;
-            let mut min_v = x;
-            // av1-spec p.323-324 lines 17872-17891: primary +
-            // secondary tap accumulation over `k ∈ {0, 1}` × sign ∈
-            // {-1, +1}.
-            for k in 0..2usize {
-                for sign in [-1i32, 1i32] {
-                    // Primary tap along `dir`.
-                    let (dy, dx) = (CDEF_DIRECTIONS[dir_p][k][0], CDEF_DIRECTIONS[dir_p][k][1]);
-                    let (ty, tx) = (py + sign * dy, px + sign * dx);
-                    if ty >= 0 && ty < plane_h && tx >= 0 && tx < plane_w {
-                        let p_val = src.at(ty as usize, tx as usize);
-                        sum += pri_taps[k] * constrain_adj(p_val - x, pri_str, pri_adj);
-                        max_v = max_v.max(p_val);
-                        min_v = min_v.min(p_val);
-                    }
-                    // Secondary taps along `(dir ± 2) & 7`.
-                    for d2 in [dir_s0, dir_s1] {
-                        let (dy, dx) = (CDEF_DIRECTIONS[d2][k][0], CDEF_DIRECTIONS[d2][k][1]);
-                        let (ty, tx) = (py + sign * dy, px + sign * dx);
-                        if ty >= 0 && ty < plane_h && tx >= 0 && tx < plane_w {
-                            let s_val = src.at(ty as usize, tx as usize);
-                            sum += sec_taps[k] * constrain_adj(s_val - x, sec_str, sec_adj);
-                            max_v = max_v.max(s_val);
-                            min_v = min_v.min(s_val);
-                        }
-                    }
-                }
-            }
-            // av1-spec p.324 line 17892.
-            let delta = (8 + sum - i32::from(sum < 0)) >> 4;
-            let out = clip3(min_v, max_v, x + delta);
-            dst.samples[(py as usize - dst_row0) * dst_cols + (px as usize)] = S::narrow(out);
+    }
+    let height = h.min(plane_h - y0) as usize;
+    let width = w.min(plane_w - x0) as usize;
+    let mut filtered = [0i32; STRIDE * 8];
+    let geom = (2, 2, height, STRIDE, STRIDE);
+    if w == 8 {
+        cdef_filter_rows::<8, true, i32>(&padded, &mut filtered, geom, &taps[..n], envelope);
+    } else {
+        cdef_filter_rows::<4, true, i32>(&padded, &mut filtered, geom, &taps[..n], envelope);
+    }
+    for y in 0..height {
+        let start = y * dst_cols + x0 as usize;
+        let row = &filtered[y * STRIDE + 2..][..width];
+        for (out, &v) in dst_rows[start..start + width].iter_mut().zip(row) {
+            *out = S::narrow(v);
         }
     }
 }
 
-/// [`constrain`] with the `dampingAdj` term precomputed by the caller.
-/// r475 — one §7.15.3 tap of the interior fast path: the source
-/// offset of the tap row relative to the centre row, the
-/// `Cdef_Pri_Taps` / `Cdef_Sec_Taps` weight, the strength and the
-/// hoisted `dampingAdj` (clamped to 31 so the shift is total).
+/// One §7.15.3 tap with its row offset and adjusted damping.
 #[derive(Clone, Copy, Default)]
 struct CdefTap {
     offset: isize,
@@ -1003,8 +976,8 @@ struct CdefTap {
     adj: i32,
 }
 
-/// r475 — the §7.15.3 filter over an interior `W × h` block whose
-/// every tap is inside the plane (`CdefAvailable == 1` throughout);
+/// The §7.15.3 filter over a `W × h` block. A padded source marks
+/// unavailable taps with -1, outside the unsigned sample range.
 /// `y0` is the block's first row inside `src` (window-relative) and
 /// `dst` starts at the block's first row:
 /// per sample row, each tap is the contiguous source run at
@@ -1017,7 +990,7 @@ struct CdefTap {
 /// the final clip can bind (see the caller) — when it cannot, the
 /// min / max over the neighbours is not computed.
 #[inline(always)]
-fn cdef_filter_rows<const W: usize, S: Sample>(
+fn cdef_filter_rows<const W: usize, const PADDED: bool, S: Sample>(
     src: &[S],
     dst: &mut [S],
     (y0, x0, h, src_cols, dst_cols): (usize, usize, usize, usize, usize),
@@ -1053,6 +1026,18 @@ fn cdef_filter_rows<const W: usize, S: Sample>(
     for i in 0..h {
         let row0 = (y0 + i) * src_cols + x0;
         let centre: [i16; W] = narrow(&src[row0..row0 + W]);
+        let neighbours = |tap: &CdefTap| {
+            let start = (row0 as isize + tap.offset) as usize;
+            let mut row: [i16; W] = narrow(&src[start..start + W]);
+            if PADDED {
+                for j in 0..W {
+                    if row[j] < 0 {
+                        row[j] = centre[j];
+                    }
+                }
+            }
+            row
+        };
         let drow = i * dst_cols + x0;
         let mut sum = [0i16; W];
         let out_row: &mut [S; W];
@@ -1060,8 +1045,7 @@ fn cdef_filter_rows<const W: usize, S: Sample>(
             let mut max_v = centre;
             let mut min_v = centre;
             for tap in taps {
-                let start = (row0 as isize + tap.offset) as usize;
-                let tap_row: [i16; W] = narrow(&src[start..start + W]);
+                let tap_row = neighbours(tap);
                 let t = term(tap, &tap_row, &centre);
                 for j in 0..W {
                     sum[j] = sum[j].wrapping_add(t[j]);
@@ -1077,8 +1061,7 @@ fn cdef_filter_rows<const W: usize, S: Sample>(
             }
         } else {
             for tap in taps {
-                let start = (row0 as isize + tap.offset) as usize;
-                let tap_row: [i16; W] = narrow(&src[start..start + W]);
+                let tap_row = neighbours(tap);
                 let t = term(tap, &tap_row, &centre);
                 for j in 0..W {
                     sum[j] = sum[j].wrapping_add(t[j]);
@@ -1092,22 +1075,6 @@ fn cdef_filter_rows<const W: usize, S: Sample>(
             }
         }
     }
-}
-
-#[inline]
-fn constrain_adj(diff: i32, threshold: i32, damping_adj: i32) -> i32 {
-    if threshold == 0 {
-        return 0;
-    }
-    let abs_diff = diff.unsigned_abs() as i32;
-    let shifted = if damping_adj >= 31 {
-        0
-    } else {
-        abs_diff >> damping_adj
-    };
-    let inner = (threshold - shifted).max(0);
-    let v = abs_diff.min(inner);
-    if diff < 0 { -v } else { v }
 }
 
 /// §7.15.3 `constrain` primitive — av1-spec p.324 lines 17919-17925.
@@ -1183,20 +1150,22 @@ mod tests {
         *state
     }
 
-    /// r487 — the lane-wise interior filter rows against the §7.15.3
+    /// Interior and edge filter rows against the §7.15.3
     /// sample process written out per sample with [`constrain`]: every
     /// direction, both tap parities, 8 / 10 / 12-bit strengths and
     /// dampings, luma (8×8) and 4:2:0 chroma (4×4) blocks, on noise
     /// spanning the whole sample range.
     #[test]
-    fn interior_filter_rows_match_the_per_sample_process() {
+    fn filter_rows_match_the_per_sample_process() {
         let mut state = 0x1234_5678_9ABC_DEF1u64;
         for bit_depth in [8u8, 10, 12] {
             let shift = i32::from(bit_depth) - 8;
             let max = (1i32 << bit_depth) - 1;
             for (plane, sub) in [(0u8, 0u8), (1, 1)] {
-                let (rows, cols) = (32u32 >> sub, 32u32 >> sub);
-                for trial in 0..160u32 {
+                for trial in 0..480u32 {
+                    let (r, c) = [(2u32, 2u32), (0, 0), (0, 4), (6, 2), (4, 6), (6, 6)]
+                        [(trial / 2 % 6) as usize];
+                    let (rows, cols) = ((32 - trial / 12 % 3) >> sub, (32 - trial / 36 % 4) >> sub);
                     let mut s: Vec<i32> = (0..rows * cols)
                         .map(|_| {
                             let v = xorshift(&mut state);
@@ -1226,8 +1195,6 @@ mod tests {
                         cdef_idx: &|_, _| 0,
                         skip: &|_, _| false,
                     };
-                    // Block (r, c) = (2, 2): interior on every plane.
-                    let (r, c) = (2u32, 2u32);
                     let src_buf = PlaneBuffer {
                         rows,
                         cols,
@@ -1260,22 +1227,35 @@ mod tests {
                     let coeff_shift = shift;
                     let pri_row = ((pri_str >> coeff_shift) & 1) as usize;
                     let at = |y: i32, x: i32| src.samples[(y as u32 * cols) as usize + x as usize];
-                    for i in 0..n as i32 {
-                        for j in 0..n as i32 {
+                    for i in 0..n.min(rows - y0) as i32 {
+                        for j in 0..n.min(cols - x0) as i32 {
                             let (py, px) = (y0 as i32 + i, x0 as i32 + j);
                             let x = at(py, px);
+                            let neighbour = |y: i32, col: i32| {
+                                if y < 0 || y >= rows as i32 || col < 0 || col >= cols as i32 {
+                                    None
+                                } else {
+                                    Some(at(y, col))
+                                }
+                            };
                             let (mut sum, mut lo, mut hi) = (0i32, x, x);
                             for k in 0..2usize {
                                 for sign in [-1i32, 1] {
                                     let dp = CDEF_DIRECTIONS[(dir & 7) as usize][k];
-                                    let p = at(py + sign * dp[0], px + sign * dp[1]);
-                                    sum += CDEF_PRI_TAPS[pri_row][k]
-                                        * constrain(p - x, pri_str, damping);
-                                    lo = lo.min(p);
-                                    hi = hi.max(p);
+                                    if let Some(p) = neighbour(py + sign * dp[0], px + sign * dp[1])
+                                    {
+                                        sum += CDEF_PRI_TAPS[pri_row][k]
+                                            * constrain(p - x, pri_str, damping);
+                                        lo = lo.min(p);
+                                        hi = hi.max(p);
+                                    }
                                     for d2 in [(dir - 2) & 7, (dir + 2) & 7] {
                                         let ds = CDEF_DIRECTIONS[d2 as usize][k];
-                                        let q = at(py + sign * ds[0], px + sign * ds[1]);
+                                        let Some(q) =
+                                            neighbour(py + sign * ds[0], px + sign * ds[1])
+                                        else {
+                                            continue;
+                                        };
                                         sum += CDEF_SEC_TAPS[pri_row][k]
                                             * constrain(q - x, sec_str, damping);
                                         lo = lo.min(q);
