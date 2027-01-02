@@ -4,6 +4,14 @@ All notable changes to `oxideav-av1` are recorded here.
 
 ## [Unreleased]
 
+## [0.1.29](https://github.com/OxideAV/oxideav-av1/compare/v0.1.28...v0.1.29) - 2027-01-02
+
+### Other
+
+- filter AV1 picture edges in rows with a padded sample halo
+- roll back only the luma transform entropy rows used by AV1 trials
+- bypass redundant AV1 filters at whole-sample positions
+
 ## [0.1.28](https://github.com/OxideAV/oxideav-av1/compare/v0.1.27...v0.1.28) - 2026-12-27
 
 ### Other
