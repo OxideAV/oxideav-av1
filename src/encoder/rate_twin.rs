@@ -423,7 +423,7 @@ impl RateTwin {
     pub fn tu_fork(&self) -> TuFork<'_> {
         TuFork {
             twin: self,
-            origin: RefCell::new(None),
+            origin: None,
         }
     }
 }
@@ -432,9 +432,9 @@ impl RateTwin {
 /// [`RateTwin::tu_fork`]).
 pub(crate) struct TuFork<'a> {
     twin: &'a RateTwin,
-    /// The block scope captured before the fork's first write; restored
-    /// when the fork drops. `None` until the first price / commit.
-    origin: RefCell<Option<TwinScope>>,
+    /// Only commits need a block snapshot. Pricing rolls back the
+    /// individual transform unit before returning, including on errors.
+    origin: Option<TwinScope>,
 }
 
 /// The per-leaf inputs a TU price needs (the §5.11.39 residual
@@ -465,17 +465,63 @@ impl TuCtx<'_> {
     }
 }
 
-impl TuFork<'_> {
-    fn ensure_origin(&self, ctx: &TuCtx<'_>) {
-        let mut o = self.origin.borrow_mut();
-        if o.is_none() {
-            *o = Some(
-                self.twin
-                    .scope(ctx.mi_row, ctx.mi_col, ctx.mi_size, ctx.params),
-            );
-        }
-    }
+/// Save the CDFs that §5.11.39 and §5.11.47 can adapt for a single
+/// luma transform. Coefficient contexts share one size index except
+/// for coeff_br, whose selector saturates at TX_32X32 (§8.3.2).
+/// Capturing the rows by value lets the writer use the live tables
+/// without copying the rest of the tile's entropy state per trial.
+fn luma_cdf_rollback(c: &TileCdfContext, tx_sz: usize) -> impl FnOnce(&mut TileCdfContext) + use<> {
+    use crate::cdf::{TX_32X32, TX_SIZE_SQR_UP, tx_size_sqr_index};
 
+    let size = (tx_size_sqr_index(tx_sz) + TX_SIZE_SQR_UP[tx_sz]).div_ceil(2);
+    let br_size = size.min(TX_32X32);
+    let skip = c.txb_skip[size];
+    let inter = (
+        c.inter_tx_type_set1,
+        c.inter_tx_type_set2,
+        c.inter_tx_type_set3,
+    );
+    let intra = (c.intra_tx_type_set1, c.intra_tx_type_set2);
+    let eob = (
+        c.eob_pt_16[0],
+        c.eob_pt_32[0],
+        c.eob_pt_64[0],
+        c.eob_pt_128[0],
+        c.eob_pt_256[0],
+        c.eob_pt_512[0],
+        c.eob_pt_1024[0],
+    );
+    let extra = c.eob_extra[size][0];
+    let dc = c.dc_sign[0];
+    let base_eob = c.coeff_base_eob[size][0];
+    let base = c.coeff_base[size][0];
+    let br = c.coeff_br[br_size][0];
+    move |c| {
+        c.txb_skip[size] = skip;
+        (
+            c.inter_tx_type_set1,
+            c.inter_tx_type_set2,
+            c.inter_tx_type_set3,
+        ) = inter;
+        (c.intra_tx_type_set1, c.intra_tx_type_set2) = intra;
+        (
+            c.eob_pt_16[0],
+            c.eob_pt_32[0],
+            c.eob_pt_64[0],
+            c.eob_pt_128[0],
+            c.eob_pt_256[0],
+            c.eob_pt_512[0],
+            c.eob_pt_1024[0],
+        ) = eob;
+        c.eob_extra[size][0] = extra;
+        c.dc_sign[0] = dc;
+        c.coeff_base_eob[size][0] = base_eob;
+        c.coeff_base[size][0] = base;
+        c.coeff_br[br_size][0] = br;
+    }
+}
+
+impl TuFork<'_> {
     /// Price one luma TU at the fork's current state (earlier
     /// committed TUs' contexts in place) without committing it.
     pub fn price_luma_tu(
@@ -487,7 +533,6 @@ impl TuFork<'_> {
         quant: &[i32],
         tx_type: u8,
     ) -> Result<u64, Error> {
-        self.ensure_origin(ctx);
         let mut g = self.twin.inner.borrow_mut();
         let g = &mut *g;
         // r464 — the scope is the TRANSFORM UNIT's own rect, not the
@@ -495,7 +540,7 @@ impl TuFork<'_> {
         // `TxTypes[]` over its rect and the §5.11.39 above / left
         // level + DC contexts over its span (both inside the TU-rect
         // snapshot, whose context spans are widened by one mi), and
-        // nothing block-level (the fork's origin scope still covers
+        // nothing block-level (a committing fork's origin scope covers
         // the block for the drop-time rollback). A 64×64 leaf priced
         // 256 cells × every grid per candidate before.
         let scope = g.state.snapshot_price_scope_reusing(
@@ -506,7 +551,7 @@ impl TuFork<'_> {
             ctx.params,
             g.spare_scope.take(),
         );
-        let cdfs = g.cdfs.clone();
+        let rollback = luma_cdf_rollback(&g.cdfs, tx_sz);
         let mut w = SymbolWriter::new_counting(self.twin.disable_cdf_update, g.range);
         let res = crate::encoder::partition_tree::write_single_transform_block(
             &mut w,
@@ -527,7 +572,7 @@ impl TuFork<'_> {
         );
         g.state.restore_price_scope(&scope);
         g.spare_scope = Some(scope);
-        g.cdfs = cdfs;
+        rollback(&mut g.cdfs);
         res?;
         Ok(w.cost_bits256())
     }
@@ -542,7 +587,10 @@ impl TuFork<'_> {
         quant: &[i32],
         tx_type: u8,
     ) -> Result<(), Error> {
-        self.ensure_origin(ctx);
+        self.origin.get_or_insert_with(|| {
+            self.twin
+                .scope(ctx.mi_row, ctx.mi_col, ctx.mi_size, ctx.params)
+        });
         let mut g = self.twin.inner.borrow_mut();
         let g = &mut *g;
         let mut w = SymbolWriter::new_counting(self.twin.disable_cdf_update, g.range);
@@ -570,11 +618,81 @@ impl TuFork<'_> {
 
 impl Drop for TuFork<'_> {
     fn drop(&mut self) {
-        if let Some(origin) = self.origin.get_mut().take() {
+        if let Some(origin) = self.origin.take() {
             let mut g = self.twin.inner.borrow_mut();
             g.state.restore_price_scope(&origin.writer);
             g.cdfs = *origin.cdfs;
             g.range = origin.range;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cdf::{
+        BLOCK_64X64, DC_PRED, DCT_DCT, TX_HEIGHT, TX_SIZES_ALL, TX_WIDTH, TileGeometry,
+    };
+
+    #[test]
+    fn pricing_luma_restores_the_entire_twin_for_every_transform_size() {
+        let tile = TileGeometry {
+            mi_row_start: 0,
+            mi_row_end: 16,
+            mi_col_start: 0,
+            mi_col_end: 16,
+        };
+        let state = PartitionSyntaxWriter::new(16, 16, tile).unwrap();
+        let cdfs = TileCdfContext::new_from_defaults();
+        let writer = SymbolWriter::new(false);
+        let twin = RateTwin::snapshot(&cdfs, &state, &writer);
+        let mut params = SyntaxFrameParams::intra_8bit_baseline();
+        params.quant.base_q_idx = 92;
+        for reduced in [false, true] {
+            params.reduced_tx_set = reduced;
+            for is_inter in [false, true] {
+                let ctx = TuCtx {
+                    params: &params,
+                    mi_row: 0,
+                    mi_col: 0,
+                    mi_size: BLOCK_64X64,
+                    base_x: 0,
+                    base_y: 0,
+                    is_inter,
+                    segment_id: 0,
+                    y_mode: DC_PRED as u8,
+                    use_filter_intra: false,
+                    filter_intra_mode: None,
+                };
+                for tx in 0..TX_SIZES_ALL {
+                    let mut q = vec![0; TX_WIDTH[tx] * TX_HEIGHT[tx]];
+                    let mut fork = twin.tu_fork();
+                    // A forbidden transform type fails after the skip symbol.
+                    assert!(fork.price_luma_tu(&ctx, tx, 0, 0, &q, 1).is_err());
+                    assert!(twin.matches_state(&cdfs, &state, &writer));
+                    q[0] = -47;
+                    q[1] = 4;
+                    q[TX_WIDTH[tx] * 2 + 2] = 2;
+                    let price = fork
+                        .price_luma_tu(&ctx, tx, 0, 0, &q, DCT_DCT as u8)
+                        .unwrap();
+                    assert!(price > 0);
+                    assert!(fork.origin.is_none());
+                    assert!(twin.matches_state(&cdfs, &state, &writer));
+                    fork.commit_luma_tu(&ctx, tx, 0, 0, &q, DCT_DCT as u8)
+                        .unwrap();
+                    let committed = twin.inner.borrow().clone();
+                    fork.price_luma_tu(&ctx, tx, 0, 0, &q, DCT_DCT as u8)
+                        .unwrap();
+                    let live = twin.inner.borrow();
+                    assert_eq!(live.cdfs, committed.cdfs);
+                    assert_eq!(live.range, committed.range);
+                    assert!(live.state.differing_fields(&committed.state).is_empty());
+                    drop(live);
+                    drop(fork);
+                    assert!(twin.matches_state(&cdfs, &state, &writer));
+                }
+            }
         }
     }
 }
